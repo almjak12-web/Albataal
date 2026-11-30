@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>معرض البطل — لقطع غيار النقل الثقيل</title>
   <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 3.5 L55 11.5 V29.5 C55 44.5 45.2 54.5 32 60.5 C18.8 54.5 9 44.5 9 29.5 V11.5 Z' fill='%23475569' stroke='%23cbd5e1' stroke-width='2'/%3E%3Cpath d='M19.2 28.2 L44.8 28.2 L43.8 41.2 L32 43.2 L20.2 41.2 Z' fill='%2318181b'/%3E%3Crect x='21.5' y='31.4' width='6.2' height='1.1' fill='%23ef4444'/%3E%3Crect x='36.3' y='31.4' width='6.2' height='1.1' fill='%23ef4444'/%3E%3Ccircle cx='32' cy='34.2' r='4.4' fill='%23e2e8f0'/%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="معرض البطل" />
+  <link id="pwa-manifest-link" rel="manifest" />
+  <link id="apple-touch-icon-link" rel="apple-touch-icon" />
   <style>
     :root {
       --bg: #f1f5f9;
@@ -488,6 +494,7 @@
         <span id="cloud-sync-pill" style="padding:4px 10px; border-radius:20px; font-size:12px; font-weight:700; background:#e2e8f0; color:#334155;">☁️ السحابة: غير مفعّلة</span>
         <button class="btn btn-outline btn-sm" onclick="syncCloudNow(true)" title="مزامنة الآن مع Firebase"><span class="ico"><svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></span> مزامنة</button>
         <span class="offline-pill">● يعمل أوفلاين (حفظ محلي فوري)</span>
+        <button class="btn btn-success btn-sm" id="topbar-pwa-install-btn" style="display:none;" onclick="triggerPWAInstall()">📲 تثبيت التطبيق</button>
         <button class="btn btn-outline btn-sm" onclick="exportBackup()"><span class="ico"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span> نسخة احتياطية</button>
       </div>
     </div>
@@ -1110,16 +1117,18 @@
           <button class="btn btn-outline btn-sm" style="border-color:#fca5a5; color:#991b1b;" onclick="clearFirebaseConfigFromUI()">فصل المزامنة</button>
         </div>
       </div>
-      <div class="card" style="margin-bottom:20px; border:1px solid #cbd5e1; background:#f8fafc;">
-        <h3 style="margin-top:0; color:#0f172a;">🖥️ أيقونة الدخول المباشر (ويندوز 7 والموبايل)</h3>
-        <p style="font-size:13px; color:var(--muted); margin:4px 0 10px;">
-          إنشاء اختصار سريع لسطح المكتب في <strong>ويندوز 7</strong> مع أيقونة البرنامج، أو فتح دليل التثبيت على الشاشة الرئيسية للموبايل (الأولوية لويندوز 7).
+      <div class="card" style="margin-bottom:20px; border:1px solid #86efac; background:#f0fdf4;">
+        <h3 style="margin-top:0; color:#14532d;">📲 تثبيت التطبيق المستقل (PWA) وأيقونة سطح المكتب (ويندوز 7 والموبايل)</h3>
+        <p style="font-size:13px; color:#166534; margin:4px 0 10px;">
+          البرنامج مهيأ الآن للتثبيت كتطبيق مستقل بضغطة واحدة على <strong>الموبايل (Android / iPhone)</strong> وعلى <strong>الكمبيوتر</strong>، مع دعم اختصار سطح المكتب في <strong>ويندوز 7</strong>.
         </p>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-          <button class="btn btn-primary btn-sm" onclick="downloadWin7Shortcut()">⬇️ تحميل اختصار سطح المكتب (ويندوز 7)</button>
+          <button class="btn btn-success btn-sm" id="card-pwa-install-btn" onclick="triggerPWAInstall()">📲 تثبيت التطبيق الآن (موبايل / كمبيوتر)</button>
+          <button class="btn btn-primary btn-sm" onclick="downloadWin7Shortcut()">⬇️ اختصار سطح المكتب (ويندوز 7)</button>
           <button class="btn btn-outline btn-sm" onclick="downloadShieldSvgIcon()">تحميل أيقونة الدرع (SVG)</button>
-          <button class="btn btn-outline btn-sm" onclick="openMobileShortcutGuide()">خطوات الموبايل</button>
+          <button class="btn btn-outline btn-sm" onclick="openMobileShortcutGuide()">خطوات التثبيت اليدوي</button>
         </div>
+        <div id="pwa-install-status" style="font-size:12px; color:#166534; margin-top:8px;"></div>
       </div>
       <div class="grid-2">
         <div class="card">
@@ -1945,12 +1954,77 @@
     const item = db.items.find(i => i.id === itemId);
     const batches = db.batches.filter(b => b.itemId === itemId);
     let html = `<p><strong>الصنف:</strong> ${item.name} (${item.brand}) — <strong>سعر البيع الموحد:</strong> ${fmt(item.sellPrice)} ج</p>
-      <table><thead><tr><th>رقم الدفعة</th><th>التاريخ</th><th>المصدر</th><th>الكمية الأصلية</th><th>المتبقي</th><th>تكلفة القطعة</th><th>قيمة المتبقي</th></tr></thead><tbody>`;
+      <p style="font-size:12px; color:var(--muted);">يمكنك زيادة أو إنقاص كمية الدفعة بما لا يقل عن الكمية المستهلكة/المباعة منها حفاظاً على دقة FIFO.</p>
+      <table><thead><tr><th>رقم الدفعة</th><th>التاريخ</th><th>المصدر</th><th>الكمية الأصلية</th><th>المتبقي</th><th>تكلفة القطعة</th><th>قيمة المتبقي</th><th>تعديل</th></tr></thead><tbody>`;
     batches.forEach(b => {
-      html += `<tr><td>${b.id}</td><td>${b.date}</td><td>${b.source}</td><td>${b.origQty}</td><td><strong>${b.remQty}</strong></td><td>${fmt(b.unitCost)} ج</td><td>${fmt(b.remQty * b.unitCost)} ج</td></tr>`;
+      html += `<tr>
+        <td>${b.id}</td>
+        <td>${b.date}</td>
+        <td>${b.source}</td>
+        <td>${b.origQty}</td>
+        <td><strong>${b.remQty}</strong></td>
+        <td>${fmt(b.unitCost)} ج</td>
+        <td>${fmt(b.remQty * b.unitCost)} ج</td>
+        <td><button class="btn btn-outline btn-sm" onclick="adjustBatchQuantity('${b.id}')">تعديل الكمية</button></td>
+      </tr>`;
     });
     html += `</tbody></table>`;
     openModal('تفاصيل دفعات الشراء (FIFO)', html);
+  }
+
+  function adjustBatchQuantity(batchId) {
+    const b = db.batches.find(x => x.id === batchId);
+    if (!b) return;
+    const item = db.items.find(i => i.id === b.itemId);
+    const consumed = Math.max(0, (Number(b.origQty) || 0) - (Number(b.remQty) || 0));
+    const inputStr = prompt(
+      `تعديل كمية الدفعة (${b.id}) للصنف (${item ? item.name : b.itemId}):
+الكمية الحالية للدفعة: ${b.origQty} | المتبقي: ${b.remQty} | المستهلك/المباع منها: ${consumed}
+أدخل الكمية الجديدة الإجمالية للدفعة (يجب ألا تقل عن ${consumed}):`,
+      b.origQty
+    );
+    if (inputStr === null) return;
+    const newOrig = parseInt(inputStr, 10);
+    if (isNaN(newOrig) || newOrig < 0) {
+      alert('يرجى إدخال رقم صحيح أكبر من أو يساوي صفر.');
+      return;
+    }
+    if (newOrig < consumed) {
+      alert(`لا يمكن تقليل الكمية إلى (${newOrig}) لأن الكمية المستهلكة/المباعة من هذه الدفعة بالفعل هي (${consumed}) قطع.`);
+      return;
+    }
+    const oldOrig = Number(b.origQty) || 0;
+    const diffQty = newOrig - oldOrig;
+    if (diffQty === 0) return;
+
+    b.origQty = newOrig;
+    b.remQty = Math.max(0, (Number(b.remQty) || 0) + diffQty);
+    b.source = `${b.source} [معدّلة ${todayStr()}]`;
+
+    // Sync linked supplier purchase balance if batch came from a supplier
+    if (b.supplierId) {
+      const sup = db.suppliers.find(s => s.id === b.supplierId);
+      const diffVal = diffQty * (Number(b.unitCost) || 0);
+      if (sup && diffVal !== 0) {
+        const nextPurchased = (Number(sup.totalPurchased) || 0) + diffVal;
+        if (nextPurchased < (Number(sup.totalPaid) || 0) - 0.01) {
+          alert('تنبيه: تقليل قيمة المشتريات سيؤدي لنزول إجمالي المشتريات عن المبلغ المسدد بالفعل للمورد. راجع حساب المورد أولاً.');
+          return;
+        }
+        sup.totalPurchased = Math.max(0, nextPurchased);
+        const linkedPur = db.purchases.find(p => p.batchId === b.id);
+        if (linkedPur) {
+          linkedPur.qty = newOrig;
+          linkedPur.total = newOrig * (Number(b.unitCost) || 0);
+          linkedPur.rem = Math.max(0, linkedPur.total - (Number(linkedPur.paid) || 0));
+        }
+      }
+    }
+
+    saveDB();
+    refreshAll();
+    viewItemBatches(b.itemId);
+    alert(`تم تحديث كمية الدفعة ${b.id} من (${oldOrig}) إلى (${newOrig}) بنجاح.`);
   }
 
   function changeItemSellPrice(itemId) {
@@ -2306,6 +2380,272 @@
     refreshAll();
   }
 
+  let editSaleDraftLines = [];
+
+  function openEditSaleModal(invId) {
+    const sale = db.sales.find(s => s.id === invId);
+    if (!sale || sale.voided) return;
+
+    editSaleDraftLines = sale.lines.map(l => ({
+      itemId: l.itemId,
+      qty: Number(l.qty) || 1,
+      sellPrice: Number(l.sellPrice) || 0
+    }));
+
+    const itemOpts = db.items.map(i => `<option value="${i.id}">${i.name} (${i.brand}) — متاح: ${getItemStock(i.id)}</option>`).join('');
+    const custOpts = db.customers.map(c => `<option value="${c.name}"></option>`).join('');
+
+    const html = `
+      <div class="alert alert-warning" style="margin-bottom:12px; font-size:12.5px;">
+        <strong>تنبيه رقابي:</strong> عند اعتماد التعديل سيتم عكس أثر الفاتورة القديمة تلقائياً ثم تطبيق التعديلات الجديدة بنفس قاعدة FIFO وتسجيل أثر التعديل في سجل الفاتورة.
+      </div>
+      <div class="form-row">
+        <div class="form-group" style="flex:2;">
+          <label>اسم العميل</label>
+          <input type="text" id="edit-sale-cust" value="${sale.customerName === 'عميل نقدي' ? '' : (sale.customerName || '')}" placeholder="عميل نقدي" list="edit-cust-datalist" />
+          <datalist id="edit-cust-datalist">${custOpts}</datalist>
+        </div>
+        <div class="form-group">
+          <label>نوع الخصم</label>
+          <select id="edit-sale-disc-type" onchange="recalcEditSaleDraft()">
+            <option value="amount" ${sale.discount > 0 && sale.subtotal > 0 ? 'selected' : ''}>مبلغ (جنيه)</option>
+            <option value="percent">نسبة (%)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>قيمة الخصم</label>
+          <input type="number" id="edit-sale-disc-val" value="${Number(sale.discount) || 0}" min="0" oninput="recalcEditSaleDraft()" />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group" style="flex:2;">
+          <label>إضافة صنف للفاتورة</label>
+          <select id="edit-sale-add-item">${itemOpts}</select>
+        </div>
+        <div class="form-group" style="max-width:110px;">
+          <label>الكمية</label>
+          <input type="number" id="edit-sale-add-qty" value="1" min="1" />
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="addLineToEditSaleDraft()">+ إضافة صنف</button>
+      </div>
+
+      <div class="table-wrap" style="margin-top:8px;">
+        <table>
+          <thead><tr><th>الصنف</th><th>الكمية</th><th>سعر البيع</th><th>الإجمالي</th><th>حذف</th></tr></thead>
+          <tbody id="edit-sale-lines-body"></tbody>
+        </table>
+      </div>
+
+      <div style="background:#f8fafc; padding:10px 12px; border-radius:8px; margin:12px 0; border:1px solid var(--border); font-size:13px;">
+        <div><strong>الإجمالي قبل الخصم:</strong> <span id="edit-sale-sub">0.00 ج</span> &nbsp;|&nbsp; <strong>الصافي الجديد:</strong> <strong id="edit-sale-net" style="color:var(--primary);">0.00 ج</strong></div>
+      </div>
+
+      <h4 style="margin:8px 0 6px;">طرق الدفع الجديدة</h4>
+      <div class="form-row">
+        <div class="form-group"><label>كاش</label><input type="number" id="edit-pay-cash" value="${Number(sale.payments?.cash) || 0}" min="0" oninput="recalcEditSaleDraft()" /></div>
+        <div class="form-group"><label>Vodafone Cash</label><input type="number" id="edit-pay-vf" value="${Number(sale.payments?.vfcash) || 0}" min="0" oninput="recalcEditSaleDraft()" /></div>
+        <div class="form-group"><label>InstaPay</label><input type="number" id="edit-pay-ip" value="${Number(sale.payments?.instapay) || 0}" min="0" oninput="recalcEditSaleDraft()" /></div>
+        <div class="form-group"><label>آجل</label><input type="number" id="edit-pay-credit" value="${Number(sale.payments?.credit) || 0}" readonly style="background:#f1f5f9;font-weight:700;" /></div>
+      </div>
+
+      <button type="button" class="btn btn-success" style="width:100%; justify-content:center; padding:10px;" onclick="saveEditedSaleInvoice('${sale.id}')">
+        حفظ واعتماد تعديل الفاتورة
+      </button>
+    `;
+
+    openModal('تعديل فاتورة مبيعات ' + sale.id, html);
+    renderEditSaleDraftLines();
+  }
+
+  function addLineToEditSaleDraft() {
+    const itemId = document.getElementById('edit-sale-add-item')?.value;
+    const qty = parseInt(document.getElementById('edit-sale-add-qty')?.value, 10) || 1;
+    if (!itemId || qty < 1) return;
+    const item = db.items.find(i => i.id === itemId);
+    const found = editSaleDraftLines.find(x => x.itemId === itemId);
+    if (found) found.qty += qty;
+    else editSaleDraftLines.push({ itemId, qty, sellPrice: Number(item?.sellPrice) || 0 });
+    renderEditSaleDraftLines();
+  }
+
+  function removeEditSaleDraftLine(idx) {
+    editSaleDraftLines.splice(idx, 1);
+    renderEditSaleDraftLines();
+  }
+
+  function renderEditSaleDraftLines() {
+    const tbody = document.getElementById('edit-sale-lines-body');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    editSaleDraftLines.forEach((l, idx) => {
+      const it = db.items.find(i => i.id === l.itemId);
+      tbody.innerHTML += `
+        <tr>
+          <td><strong>${it ? it.name : l.itemId}</strong></td>
+          <td><input type="number" min="1" value="${l.qty}" style="width:70px;" onchange="editSaleDraftLines[${idx}].qty = Math.max(1, parseInt(this.value,10)||1); renderEditSaleDraftLines();" /></td>
+          <td><input type="number" min="0" value="${l.sellPrice}" style="width:90px;" onchange="editSaleDraftLines[${idx}].sellPrice = Math.max(0, parseFloat(this.value)||0); renderEditSaleDraftLines();" /></td>
+          <td><strong>${fmt(l.qty * l.sellPrice)} ج</strong></td>
+          <td><button type="button" class="btn btn-danger btn-sm" onclick="removeEditSaleDraftLine(${idx})">✕</button></td>
+        </tr>
+      `;
+    });
+    recalcEditSaleDraft();
+  }
+
+  function recalcEditSaleDraft() {
+    const sub = editSaleDraftLines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.sellPrice) || 0), 0);
+    const dType = document.getElementById('edit-sale-disc-type')?.value || 'amount';
+    const dVal = parseFloat(document.getElementById('edit-sale-disc-val')?.value) || 0;
+    const disc = dType === 'percent' ? (sub * dVal / 100) : dVal;
+    const net = Math.max(0, sub - disc);
+    const cash = parseFloat(document.getElementById('edit-pay-cash')?.value) || 0;
+    const vf = parseFloat(document.getElementById('edit-pay-vf')?.value) || 0;
+    const ip = parseFloat(document.getElementById('edit-pay-ip')?.value) || 0;
+    const cred = Math.max(0, net - (cash + vf + ip));
+
+    const subEl = document.getElementById('edit-sale-sub');
+    const netEl = document.getElementById('edit-sale-net');
+    const credEl = document.getElementById('edit-pay-credit');
+    if (subEl) subEl.textContent = fmt(sub) + ' ج';
+    if (netEl) netEl.textContent = fmt(net) + ' ج';
+    if (credEl) credEl.value = cred.toFixed(2);
+  }
+
+  function saveEditedSaleInvoice(invId) {
+    const sale = db.sales.find(s => s.id === invId);
+    if (!sale || sale.voided) return;
+    if (!editSaleDraftLines.length) {
+      alert('يجب أن تحتوي الفاتورة على صنف واحد على الأقل.');
+      return;
+    }
+
+    const custNameInput = (document.getElementById('edit-sale-cust')?.value || '').trim();
+    const dType = document.getElementById('edit-sale-disc-type')?.value || 'amount';
+    const dVal = parseFloat(document.getElementById('edit-sale-disc-val')?.value) || 0;
+    const cash = parseFloat(document.getElementById('edit-pay-cash')?.value) || 0;
+    const vfcash = parseFloat(document.getElementById('edit-pay-vf')?.value) || 0;
+    const instapay = parseFloat(document.getElementById('edit-pay-ip')?.value) || 0;
+
+    const subtotal = editSaleDraftLines.reduce((s, l) => s + l.qty * l.sellPrice, 0);
+    const discount = dType === 'percent' ? (subtotal * dVal / 100) : dVal;
+    const netTotal = Math.max(0, subtotal - discount);
+    const paidSum = cash + vfcash + instapay;
+
+    if (paidSum > netTotal + 0.01) {
+      alert('مجموع المبالغ المدفوعة أكبر من صافي الفاتورة!');
+      return;
+    }
+    const credit = Math.max(0, netTotal - paidSum);
+    if (credit > 0 && !custNameInput) {
+      alert('لا يمكن تسجيل بيع آجل بدون اسم عميل!');
+      return;
+    }
+
+    // Step 1: Reverse old sale effect
+    sale.lines.forEach(line => {
+      (line.allocations || []).forEach(alloc => {
+        const b = db.batches.find(x => x.id === alloc.batchId);
+        if (b) b.remQty += alloc.qty;
+      });
+    });
+
+    const oldP = sale.payments || { cash: 0, vfcash: 0, instapay: 0, credit: 0 };
+    if (oldP.cash > 0) db.wallets.cash -= oldP.cash;
+    if (oldP.vfcash > 0) db.wallets.vfcash -= oldP.vfcash;
+    if (oldP.instapay > 0) db.wallets.instapay -= oldP.instapay;
+
+    if (sale.customerId) {
+      const oldC = db.customers.find(x => x.id === sale.customerId);
+      if (oldC) {
+        oldC.totalBought -= sale.netTotal;
+        oldC.totalPaid -= ((oldP.cash || 0) + (oldP.vfcash || 0) + (oldP.instapay || 0));
+      }
+    }
+
+    // Step 2: Validate new FIFO availability
+    let totalCOGS = 0;
+    const newLines = [];
+    for (const l of editSaleDraftLines) {
+      const sim = simulateFIFO(l.itemId, l.qty);
+      if (sim.shortage > 0) {
+        // Restore old state before aborting
+        sale.lines.forEach(line => {
+          (line.allocations || []).forEach(alloc => {
+            const b = db.batches.find(x => x.id === alloc.batchId);
+            if (b) b.remQty -= alloc.qty;
+          });
+        });
+        if (oldP.cash > 0) db.wallets.cash += oldP.cash;
+        if (oldP.vfcash > 0) db.wallets.vfcash += oldP.vfcash;
+        if (oldP.instapay > 0) db.wallets.instapay += oldP.instapay;
+        if (sale.customerId) {
+          const oldC = db.customers.find(x => x.id === sale.customerId);
+          if (oldC) {
+            oldC.totalBought += sale.netTotal;
+            oldC.totalPaid += ((oldP.cash || 0) + (oldP.vfcash || 0) + (oldP.instapay || 0));
+          }
+        }
+        alert('الكمية المطلوبة غير متوفرة بالمخزون بعد عكس الفاتورة القديمة.');
+        return;
+      }
+      sim.allocations.forEach(alloc => {
+        const b = db.batches.find(x => x.id === alloc.batchId);
+        if (b) b.remQty -= alloc.qty;
+      });
+      totalCOGS += sim.totalCost;
+      newLines.push({
+        itemId: l.itemId,
+        qty: l.qty,
+        sellPrice: l.sellPrice,
+        cogs: sim.totalCost,
+        allocations: sim.allocations
+      });
+    }
+
+    // Step 3: Apply new customer & wallet effects
+    let customer = null;
+    if (custNameInput) {
+      customer = db.customers.find(c => c.name === custNameInput);
+      if (!customer) {
+        customer = { id: 'C-' + (db.customers.length + 1), name: custNameInput, phone: '', totalBought: 0, totalPaid: 0 };
+        db.customers.push(customer);
+      }
+      customer.totalBought += netTotal;
+      customer.totalPaid += paidSum;
+    }
+
+    if (cash > 0) {
+      db.wallets.cash += cash;
+      db.treasuryLogs.unshift({ date: nowStr(), desc: `تعديل فاتورة ${invId} (كاش)`, method: 'cash', inAmt: cash, outAmt: 0 });
+    }
+    if (vfcash > 0) {
+      db.wallets.vfcash += vfcash;
+      db.treasuryLogs.unshift({ date: nowStr(), desc: `تعديل فاتورة ${invId} (Vodafone Cash)`, method: 'vfcash', inAmt: vfcash, outAmt: 0 });
+    }
+    if (instapay > 0) {
+      db.wallets.instapay += instapay;
+      db.treasuryLogs.unshift({ date: nowStr(), desc: `تعديل فاتورة ${invId} (InstaPay)`, method: 'instapay', inAmt: instapay, outAmt: 0 });
+    }
+
+    sale.customerId = customer ? customer.id : null;
+    sale.customerName = customer ? customer.name : 'عميل نقدي';
+    sale.lines = newLines;
+    sale.subtotal = subtotal;
+    sale.discount = discount;
+    sale.netTotal = netTotal;
+    sale.cogs = totalCOGS;
+    sale.profit = netTotal - totalCOGS;
+    sale.payments = { cash, vfcash, instapay, credit };
+    sale.editedCount = (Number(sale.editedCount) || 0) + 1;
+    sale.lastEditedAt = nowStr();
+
+    saveDB();
+    closeModal();
+    refreshAll();
+    alert(`تم اعتماد تعديل الفاتورة ${invId} وتحديث المخزون والحسابات.`);
+  }
+
   function renderSalesHistory() {
     const tbody = document.getElementById('sales-history-body');
     tbody.innerHTML = '';
@@ -2327,9 +2667,14 @@
           <td>${fmtSecret(s.cogs)}</td>
           <td style="color:var(--success); font-weight:700;">${fmtSecret(s.profit)}</td>
           <td><small>${paySummary}</small></td>
-          <td>${s.voided ? '<span class="badge-void">ملغاة عكسياً</span>' : '<span class="badge-ok">معتمدة</span>'}</td>
+          <td>${
+            s.voided
+              ? '<span class="badge-void">ملغاة عكسياً</span>'
+              : (`<span class="badge-ok">معتمدة</span>` + (s.editedCount ? ` <span class="badge-low" title="${s.lastEditedAt || ''}">معدّلة (${s.editedCount})</span>` : ''))
+          }</td>
           <td>
             <button class="btn btn-outline btn-sm" onclick="viewSaleDetails('${s.id}')">عرض</button>
+            ${!s.voided ? `<button class="btn btn-primary btn-sm" onclick="openEditSaleModal('${s.id}')">تعديل</button>` : ''}
             ${!s.voided ? `<button class="btn btn-danger btn-sm" onclick="voidSaleInvoice('${s.id}')">إلغاء عكسي</button>` : ''}
           </td>
         </tr>
@@ -4210,11 +4555,149 @@
     updateSaleCustomerDebtBox();
   }
 
+  // =========================================================================
+  // PWA INSTALLABILITY (Dynamic PNG Icons + Manifest + Service Worker)
+  // =========================================================================
+  let deferredInstallPrompt = null;
+
+  function renderShieldPngDataUrl(size) {
+    return new Promise((resolve) => {
+      try {
+        const logoEl = document.querySelector('.brand-logo');
+        if (!logoEl) { resolve(''); return; }
+        const cloned = logoEl.cloneNode(true);
+        cloned.setAttribute('width', String(size));
+        cloned.setAttribute('height', String(size));
+        const svgStr = new XMLSerializer().serializeToString(cloned);
+        const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(svgBlob);
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(0, 0, size, size);
+          const pad = Math.round(size * 0.1);
+          ctx.drawImage(img, pad, pad, size - pad * 2, size - pad * 2);
+          URL.revokeObjectURL(url);
+          resolve(canvas.toDataURL('image/png'));
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve('');
+        };
+        img.src = url;
+      } catch (e) {
+        resolve('');
+      }
+    });
+  }
+
+  async function initPWAManifestAndSW() {
+    const statusEl = document.getElementById('pwa-install-status');
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (isStandalone && statusEl) {
+      statusEl.textContent = '✓ التطبيق مثبت ويعمل في وضع التطبيق المستقل.';
+    }
+
+    try {
+      const icon192 = await renderShieldPngDataUrl(192);
+      const icon512 = await renderShieldPngDataUrl(512);
+      if (icon192) {
+        const appleLink = document.getElementById('apple-touch-icon-link');
+        if (appleLink) appleLink.href = icon192;
+      }
+      const startUrl = window.location.href.split('#')[0];
+      const scopeUrl = startUrl.substring(0, startUrl.lastIndexOf('/') + 1) || './';
+      const manifestObj = {
+        id: startUrl,
+        name: 'معرض البطل — لقطع غيار النقل الثقيل',
+        short_name: 'معرض البطل',
+        description: 'نظام إدارة المخزون والمبيعات وحسابات العملاء والموردين - معرض البطل',
+        start_url: startUrl,
+        scope: scopeUrl,
+        display: 'standalone',
+        orientation: 'any',
+        background_color: '#0f172a',
+        theme_color: '#0f172a',
+        dir: 'rtl',
+        lang: 'ar',
+        icons: [
+          ...(icon192 ? [{ src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' }] : []),
+          ...(icon512 ? [{ src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] : [])
+        ]
+      };
+      const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+      const manifestUrl = URL.createObjectURL(manifestBlob);
+      const manifestLink = document.getElementById('pwa-manifest-link');
+      if (manifestLink) manifestLink.href = manifestUrl;
+    } catch (e) {}
+
+    // Register Service Worker when served over HTTPS (GitHub Pages)
+    if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+      try {
+        const swCode = `
+          const CACHE_NAME = 'elbatal-erp-cache-v1';
+          self.addEventListener('install', (e) => {
+            self.skipWaiting();
+          });
+          self.addEventListener('activate', (e) => {
+            e.waitUntil(self.clients.claim());
+          });
+          self.addEventListener('fetch', (e) => {
+            if (e.request.method !== 'GET') return;
+            e.respondWith(
+              fetch(e.request).then((res) => {
+                const copy = res.clone();
+                caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy)).catch(() => {});
+                return res;
+              }).catch(() => caches.match(e.request))
+            );
+          });
+        `;
+        const swBlob = new Blob([swCode], { type: 'application/javascript' });
+        const swUrl = URL.createObjectURL(swBlob);
+        await navigator.serviceWorker.register(swUrl);
+      } catch (e) {}
+    }
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    const topBtn = document.getElementById('topbar-pwa-install-btn');
+    if (topBtn) topBtn.style.display = 'inline-flex';
+    const statusEl = document.getElementById('pwa-install-status');
+    if (statusEl) statusEl.textContent = '● جاهز للتثبيت المباشر على هذا الجهاز — اضغط زر «تثبيت التطبيق».';
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    const topBtn = document.getElementById('topbar-pwa-install-btn');
+    if (topBtn) topBtn.style.display = 'none';
+    const statusEl = document.getElementById('pwa-install-status');
+    if (statusEl) statusEl.textContent = '✓ تم تثبيت التطبيق على جهازك بنجاح.';
+  });
+
+  async function triggerPWAInstall() {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice && choice.outcome === 'accepted') {
+        deferredInstallPrompt = null;
+      }
+      return;
+    }
+    openMobileShortcutGuide();
+  }
+
   function getCurrentAppTarget() {
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v27.html';
+    return 'maarad-el-batal-v28.html';
   }
 
   function downloadWin7Shortcut() {
@@ -4257,6 +4740,7 @@ IconIndex=0
 
   loadDB();
   ensureMetaStamp();
+  initPWAManifestAndSW();
   loadFirebaseConfigInputs();
   refreshAll();
   startAutoCloudSyncLoop();
