@@ -484,6 +484,8 @@
           <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
           <span id="setup-lock-btn-text">اعتماد البداية وقفل التأسيس</span>
         </button>
+        <span id="cloud-sync-pill" style="padding:4px 10px; border-radius:20px; font-size:12px; font-weight:700; background:#e2e8f0; color:#334155;">☁️ السحابة: غير مفعّلة</span>
+        <button class="btn btn-outline btn-sm" onclick="syncCloudNow(true)" title="مزامنة الآن مع Firebase"><span class="ico"><svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></span> مزامنة</button>
         <span class="offline-pill">● يعمل أوفلاين (حفظ محلي فوري)</span>
         <button class="btn btn-outline btn-sm" onclick="exportBackup()"><span class="ico"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span> نسخة احتياطية</button>
       </div>
@@ -1070,6 +1072,43 @@
 
     <!-- 13. BACKUP -->
     <section id="sec-backup" class="section">
+      <div class="card" style="margin-bottom:20px; border:1px solid #cbd5e1; background:#f8fafc;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0; color:#0f172a;">☁️ المزامنة السحابية بين الموبايل والكمبيوتر</h3>
+            <p style="font-size:13px; color:var(--muted); margin:4px 0 0;">
+              أي تعديل تعمله على جهاز هيسمّع تلقائياً على باقي أجهزتك بمجرد إدخال رابط قاعدة البيانات وكود المزامنة.
+            </p>
+          </div>
+          <span id="fb-conn-badge" style="padding:5px 12px; border-radius:20px; font-size:12px; font-weight:800; background:#e2e8f0; color:#334155;">غير متصل</span>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group" style="flex:2;">
+            <label>رابط Firebase Realtime Database</label>
+            <input type="text" id="fb-databaseURL" placeholder="https://your-project-default-rtdb.firebaseio.com" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group" style="flex:2;">
+            <label>كود المزامنة (نفس الكود في كل جهاز)</label>
+            <input type="text" id="fb-sync-code" placeholder="مثال: Hero1234" />
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button class="btn btn-primary" onclick="saveFirebaseConfigFromUI()">حفظ وربط</button>
+          <button class="btn btn-outline btn-sm" onclick="syncCloudNow(true)" title="مزامنة فورية">↻</button>
+        </div>
+
+        <div id="fb-last-sync-label" style="font-size:12px; color:var(--muted); margin-top:10px;">آخر مزامنة سحابية: لم تتم بعد</div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+          <button class="btn btn-outline btn-sm" onclick="pullFromFirebaseCloud(true, true)">↓ سحب البيانات من السحابة</button>
+          <button class="btn btn-outline btn-sm" style="border-color:#fca5a5; color:#991b1b;" onclick="clearFirebaseConfigFromUI()">فصل المزامنة</button>
+        </div>
+      </div>
       <div class="grid-2">
         <div class="card">
           <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span> تصدير نسخة احتياطية (JSON)</h3>
@@ -1178,8 +1217,283 @@
   let saleCart = [];
   let purCart = [];
 
+  // =========================================================================
+  // AUTOMATIC CLOUD SYNC LAYER (Firebase Realtime Database + Sync Code)
+  // =========================================================================
+  const FIREBASE_CONFIG = {
+    databaseURL: "",
+    syncCode: ""
+  };
+
+  const FB_LOCAL_CFG_KEY = "maarad_el_batal_fb_cfg_v2";
+  let isApplyingRemoteState = false;
+  let cloudPushTimer = null;
+  let cloudPollTimer = null;
+  let lastCloudSyncText = "";
+  let cloudSyncStatus = { state: "off", label: "☁️ السحابة: غير مفعّلة", bg: "#e2e8f0", color: "#334155" };
+
+  function getActiveFirebaseConfig() {
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(FB_LOCAL_CFG_KEY) || "{}");
+    } catch (e) {}
+    return {
+      databaseURL: (saved.databaseURL || FIREBASE_CONFIG.databaseURL || "").trim().replace(/\/+$/, ""),
+      syncCode: (saved.syncCode || FIREBASE_CONFIG.syncCode || "").trim()
+    };
+  }
+
+  function hashSyncCode(codeStr) {
+    // Deterministic safe key from syncCode so devices sharing the exact code read/write the same cloud node
+    let h1 = 0x811c9dc5;
+    let h2 = 0x01000193;
+    for (let i = 0; i < codeStr.length; i++) {
+      const ch = codeStr.charCodeAt(i);
+      h1 ^= ch;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 ^= ch;
+      h2 = Math.imul(h2, 0x85ebca6b);
+    }
+    const cleanTag = codeStr.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 16) || "room";
+    return `room_${cleanTag}_${(h1 >>> 0).toString(16)}${(h2 >>> 0).toString(16)}`;
+  }
+
+  function formatCloudTimestamp(d = new Date()) {
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const yyyy = d.getFullYear();
+    const HH = String(d.getHours()).padStart(2, "0");
+    const MM = String(d.getMinutes()).padStart(2, "0");
+    const SS = String(d.getSeconds()).padStart(2, "0");
+    return `${dd}-${mm}-${yyyy} ${HH}:${MM}:${SS}`;
+  }
+
+  function updateCloudUIWidgets() {
+    const pill = document.getElementById("cloud-sync-pill");
+    if (pill) {
+      pill.textContent = cloudSyncStatus.label;
+      pill.style.background = cloudSyncStatus.bg;
+      pill.style.color = cloudSyncStatus.color;
+    }
+
+    const badge = document.getElementById("fb-conn-badge");
+    if (badge) {
+      if (cloudSyncStatus.state === "synced") {
+        badge.textContent = "متصل بالسحابة ✓";
+        badge.style.background = "#dcfce7";
+        badge.style.color = "#166534";
+      } else if (cloudSyncStatus.state === "syncing") {
+        badge.textContent = "جاري المزامنة...";
+        badge.style.background = "#dbeafe";
+        badge.style.color = "#1e40af";
+      } else if (cloudSyncStatus.state === "error") {
+        badge.textContent = "تعذر الاتصال";
+        badge.style.background = "#fee2e2";
+        badge.style.color = "#991b1b";
+      } else {
+        badge.textContent = "غير متصل";
+        badge.style.background = "#e2e8f0";
+        badge.style.color = "#334155";
+      }
+    }
+
+    const lastEl = document.getElementById("fb-last-sync-label");
+    if (lastEl) {
+      lastEl.textContent = lastCloudSyncText
+        ? `آخر مزامنة سحابية: ${lastCloudSyncText}`
+        : "آخر مزامنة سحابية: لم تتم بعد";
+    }
+  }
+
+  function setCloudStatus(state, label, markSyncedNow = false) {
+    const map = {
+      off: { bg: "#e2e8f0", color: "#334155" },
+      syncing: { bg: "#dbeafe", color: "#1e40af" },
+      synced: { bg: "#dcfce7", color: "#166534" },
+      error: { bg: "#fee2e2", color: "#991b1b" }
+    };
+    const pal = map[state] || map.off;
+    cloudSyncStatus = { state, label, bg: pal.bg, color: pal.color };
+    if (markSyncedNow) {
+      lastCloudSyncText = formatCloudTimestamp(new Date());
+    }
+    updateCloudUIWidgets();
+  }
+
+  function buildFirebaseEndpoint(cfg) {
+    if (!cfg.databaseURL || !cfg.syncCode) return "";
+    const roomKey = hashSyncCode(cfg.syncCode);
+    return `${cfg.databaseURL}/maarad_el_batal_sync/${roomKey}.json`;
+  }
+
+  function ensureMetaStamp() {
+    if (!db._meta) db._meta = { updatedAt: Date.now(), deviceId: "dev_" + Math.random().toString(36).slice(2, 8) };
+    if (!Number.isFinite(Number(db._meta.updatedAt))) db._meta.updatedAt = Date.now();
+  }
+
+  async function pushToFirebaseCloud() {
+    const cfg = getActiveFirebaseConfig();
+    const endpoint = buildFirebaseEndpoint(cfg);
+    if (!endpoint) {
+      setCloudStatus("off", "☁️ السحابة: غير مفعّلة");
+      return;
+    }
+    if (!navigator.onLine) {
+      setCloudStatus("error", "☁️ بانتظار الإنترنت");
+      return;
+    }
+    ensureMetaStamp();
+    setCloudStatus("syncing", "☁️ جاري الرفع...");
+    try {
+      const payload = Object.assign({}, db, {
+        _meta: Object.assign({}, db._meta, { updatedAt: Date.now(), lastPushAt: new Date().toISOString() })
+      });
+      db._meta.updatedAt = payload._meta.updatedAt;
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+
+      const res = await fetch(endpoint, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      setCloudStatus("synced", "☁️ متصل بالسحابة ✓", true);
+    } catch (err) {
+      setCloudStatus("error", "☁️ خطأ مزامنة");
+    }
+  }
+
+  function scheduleCloudPush() {
+    if (isApplyingRemoteState) return;
+    const cfg = getActiveFirebaseConfig();
+    if (!cfg.databaseURL || !cfg.syncCode) return;
+    clearTimeout(cloudPushTimer);
+    cloudPushTimer = setTimeout(() => {
+      pushToFirebaseCloud();
+    }, 500);
+  }
+
+  async function pullFromFirebaseCloud(force = false, showNotify = false) {
+    const cfg = getActiveFirebaseConfig();
+    const endpoint = buildFirebaseEndpoint(cfg);
+    if (!endpoint) {
+      setCloudStatus("off", "☁️ السحابة: غير مفعّلة");
+      if (showNotify) alert("يرجى إدخال رابط Firebase Realtime Database وكود المزامنة أولاً.");
+      return false;
+    }
+    if (!navigator.onLine) {
+      setCloudStatus("error", "☁️ بانتظار الإنترنت");
+      if (showNotify) alert("لا يوجد اتصال بالإنترنت حالياً.");
+      return false;
+    }
+    setCloudStatus("syncing", "☁️ جاري المزامنة...");
+    try {
+      const res = await fetch(endpoint, { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const remoteData = await res.json();
+
+      ensureMetaStamp();
+      if (!remoteData || !Array.isArray(remoteData.items)) {
+        await pushToFirebaseCloud();
+        if (showNotify) alert("تم ربط السحابة ورفع البيانات الحالية بنجاح.");
+        return true;
+      }
+
+      const remoteTs = Number((remoteData._meta && remoteData._meta.updatedAt) || 0);
+      const localTs = Number((db._meta && db._meta.updatedAt) || 0);
+
+      if (force || remoteTs > localTs) {
+        isApplyingRemoteState = true;
+        const preserveSession = {
+          setupUnlocked: !!(db.setupLock && db.setupLock.unlockedSession),
+          privRevealed: !!(db.balancePrivacy && db.balancePrivacy.revealedSession)
+        };
+        db = Object.assign({}, db, remoteData);
+        if (!db.setupLock) db.setupLock = { locked: false, pin: '', unlockedSession: true };
+        if (!db.balancePrivacy) db.balancePrivacy = { pin: '', revealedSession: false };
+        if (db.balancePrivacy.pin) db.balancePrivacy.revealedSession = preserveSession.privRevealed;
+        if (db.setupLock.locked) db.setupLock.unlockedSession = preserveSession.setupUnlocked;
+        localStorage.setItem(DB_KEY, JSON.stringify(db));
+        refreshAll();
+        isApplyingRemoteState = false;
+        if (showNotify) alert("تم سحب أحدث البيانات من السحابة بنجاح.");
+      } else if (localTs > remoteTs) {
+        await pushToFirebaseCloud();
+        if (showNotify) alert("تمت مزامنة بياناتك الأحدث مع السحابة.");
+        return true;
+      } else if (showNotify) {
+        alert("بياناتك متطابقة بالفعل مع السحابة.");
+      }
+      setCloudStatus("synced", "☁️ متصل بالسحابة ✓", true);
+      return true;
+    } catch (err) {
+      isApplyingRemoteState = false;
+      setCloudStatus("error", "☁️ خطأ مزامنة");
+      if (showNotify) alert("تعذر الاتصال بقاعدة بيانات Firebase. تأكد من الرابط وصلاحيات القراءة/الكتابة.");
+      return false;
+    }
+  }
+
+  function syncCloudNow(showToast = false) {
+    pullFromFirebaseCloud(true, showToast);
+  }
+
+  function loadFirebaseConfigInputs() {
+    const cfg = getActiveFirebaseConfig();
+    const fUrl = document.getElementById("fb-databaseURL");
+    const fCode = document.getElementById("fb-sync-code");
+    if (fUrl) fUrl.value = cfg.databaseURL || "";
+    if (fCode) fCode.value = cfg.syncCode || "";
+    updateCloudUIWidgets();
+  }
+
+  function saveFirebaseConfigFromUI() {
+    const dbUrl = (document.getElementById("fb-databaseURL")?.value || "").trim().replace(/\/+$/, "");
+    const syncCode = (document.getElementById("fb-sync-code")?.value || "").trim();
+    if (!dbUrl) {
+      alert("يرجى إدخال رابط Firebase Realtime Database.");
+      return;
+    }
+    if (!syncCode) {
+      alert("يرجى إدخال كود المزامنة (نفس الكود المستخدم في باقي الأجهزة).");
+      return;
+    }
+    localStorage.setItem(FB_LOCAL_CFG_KEY, JSON.stringify({ databaseURL: dbUrl, syncCode }));
+    startAutoCloudSyncLoop();
+    pullFromFirebaseCloud(false, false).then(() => {
+      pushToFirebaseCloud();
+    });
+    alert("تم حفظ الرابط وكود المزامنة وتفعيل المزامنة التلقائية بنجاح.");
+  }
+
+  function clearFirebaseConfigFromUI() {
+    if (!confirm("فصل المزامنة السحابية على هذا الجهاز؟ (لن يتم حذف البيانات المحفوظة على السحابة)")) return;
+    localStorage.removeItem(FB_LOCAL_CFG_KEY);
+    clearInterval(cloudPollTimer);
+    loadFirebaseConfigInputs();
+    setCloudStatus("off", "☁️ السحابة: غير مفعّلة");
+  }
+
+  function startAutoCloudSyncLoop() {
+    clearInterval(cloudPollTimer);
+    const cfg = getActiveFirebaseConfig();
+    if (!cfg.databaseURL || !cfg.syncCode) {
+      setCloudStatus("off", "☁️ السحابة: غير مفعّلة");
+      return;
+    }
+    setCloudStatus("synced", "☁️ متصل بالسحابة ✓");
+    cloudPollTimer = setInterval(() => {
+      pullFromFirebaseCloud(false, false);
+    }, 15000);
+  }
+
   function saveDB() {
+    ensureMetaStamp();
+    if (!isApplyingRemoteState) {
+      db._meta.updatedAt = Date.now();
+    }
     localStorage.setItem(DB_KEY, JSON.stringify(db));
+    scheduleCloudPush();
   }
 
   function loadDB() {
@@ -3286,25 +3600,39 @@
 
   function applyStocktake() {
     if (!confirm('هل تريد تسوية الفروق وتحديث أرصدة المخزون بناءً على الجرد الفعلي؟')) return;
+    let adjustedCount = 0;
     db.items.forEach(it => {
+      const actInput = document.getElementById('st-act-' + it.id);
+      if (!actInput) return;
       const sysQty = getItemStock(it.id);
-      const act = parseInt(document.getElementById('st-act-' + it.id).value);
-      if (isNaN(act) || act === sysQty) return;
+      const act = parseInt(actInput.value, 10);
+      if (isNaN(act) || act < 0 || act === sysQty) return;
+      adjustedCount++;
       if (act < sysQty) {
-        const sim = simulateFIFO(it.id, sysQty - act);
+        const diffQty = sysQty - act;
+        const sim = simulateFIFO(it.id, diffQty);
         sim.allocations.forEach(a => {
           const b = db.batches.find(x => x.id === a.batchId);
-          b.remQty -= a.qty;
+          if (b) b.remQty = Math.max(0, b.remQty - a.qty);
         });
       } else {
+        const addQty = act - sysQty;
         const lastB = db.batches.filter(b => b.itemId === it.id).pop();
         const cost = lastB ? lastB.unitCost : 0;
-        db.batches.push({ id: 'B-' + (db.batches.length + 1), itemId: it.id, date: todayStr(), origQty: act - sysQty, remQty: act - sysQty, unitCost: cost, source: 'تسوية جرد زيادة' });
+        db.batches.push({
+          id: 'B-' + (db.batches.length + 1),
+          itemId: it.id,
+          date: todayStr(),
+          origQty: addQty,
+          remQty: addQty,
+          unitCost: cost,
+          source: 'تسوية جرد زيادة'
+        });
       }
     });
     saveDB();
     refreshAll();
-    alert('تم اعتماد الجرد الفعلي بنجاح.');
+    alert(adjustedCount > 0 ? `تم اعتماد الجرد الفعلي وتسوية ${adjustedCount} صنف بنجاح.` : 'لا توجد فروق لتسويتها.');
   }
 
   // BACKUP & RESTORE
@@ -3325,6 +3653,7 @@
         const parsed = JSON.parse(e.target.result);
         if (!parsed.items || !parsed.batches) throw new Error('Invalid');
         db = parsed;
+        db._meta = Object.assign({}, db._meta || {}, { updatedAt: Date.now(), restoredAt: new Date().toISOString() });
         saveDB();
         refreshAll();
         alert('تمت استعادة النسخة الاحتياطية بنجاح!');
@@ -3870,7 +4199,12 @@
   }
 
   loadDB();
+  ensureMetaStamp();
+  loadFirebaseConfigInputs();
   refreshAll();
+  startAutoCloudSyncLoop();
+  pullFromFirebaseCloud(false);
+  window.addEventListener("online", () => pullFromFirebaseCloud(false));
   setInterval(() => checkPeriodRollover(false), 15000);
 </script>
 </body>
