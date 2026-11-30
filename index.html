@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>معرض البطل — لقطع غيار النقل الثقيل</title>
+  <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 3.5 L55 11.5 V29.5 C55 44.5 45.2 54.5 32 60.5 C18.8 54.5 9 44.5 9 29.5 V11.5 Z' fill='%23475569' stroke='%23cbd5e1' stroke-width='2'/%3E%3Cpath d='M19.2 28.2 L44.8 28.2 L43.8 41.2 L32 43.2 L20.2 41.2 Z' fill='%2318181b'/%3E%3Crect x='21.5' y='31.4' width='6.2' height='1.1' fill='%23ef4444'/%3E%3Crect x='36.3' y='31.4' width='6.2' height='1.1' fill='%23ef4444'/%3E%3Ccircle cx='32' cy='34.2' r='4.4' fill='%23e2e8f0'/%3E%3C/svg%3E" />
   <style>
     :root {
       --bg: #f1f5f9;
@@ -1107,6 +1108,17 @@
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
           <button class="btn btn-outline btn-sm" onclick="pullFromFirebaseCloud(true, true)">↓ سحب البيانات من السحابة</button>
           <button class="btn btn-outline btn-sm" style="border-color:#fca5a5; color:#991b1b;" onclick="clearFirebaseConfigFromUI()">فصل المزامنة</button>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:20px; border:1px solid #cbd5e1; background:#f8fafc;">
+        <h3 style="margin-top:0; color:#0f172a;">🖥️ أيقونة الدخول المباشر (ويندوز 7 والموبايل)</h3>
+        <p style="font-size:13px; color:var(--muted); margin:4px 0 10px;">
+          إنشاء اختصار سريع لسطح المكتب في <strong>ويندوز 7</strong> مع أيقونة البرنامج، أو فتح دليل التثبيت على الشاشة الرئيسية للموبايل (الأولوية لويندوز 7).
+        </p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button class="btn btn-primary btn-sm" onclick="downloadWin7Shortcut()">⬇️ تحميل اختصار سطح المكتب (ويندوز 7)</button>
+          <button class="btn btn-outline btn-sm" onclick="downloadShieldSvgIcon()">تحميل أيقونة الدرع (SVG)</button>
+          <button class="btn btn-outline btn-sm" onclick="openMobileShortcutGuide()">خطوات الموبايل</button>
         </div>
       </div>
       <div class="grid-2">
@@ -4196,6 +4208,51 @@
     renderShortagesPage();
     renderStocktake();
     updateSaleCustomerDebtBox();
+  }
+
+  function getCurrentAppTarget() {
+    if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
+      return window.location.href;
+    }
+    return 'maarad-el-batal-v27.html';
+  }
+
+  function downloadWin7Shortcut() {
+    const target = getCurrentAppTarget();
+    const content = `[InternetShortcut]
+URL=${target}
+IconIndex=0
+`;
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'معرض البطل.url';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    alert('تم تحميل ملف الاختصار (معرض البطل.url). انقله إلى سطح المكتب (Desktop) في ويندوز 7 لفتحه بضغطة واحدة.');
+  }
+
+  function downloadShieldSvgIcon() {
+    const logoEl = document.querySelector('.brand-logo');
+    const svgText = logoEl ? logoEl.outerHTML : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"></svg>';
+    const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'actros-shield-logo.svg';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+
+  function openMobileShortcutGuide() {
+    const html = `
+      <p style="font-size:13px; color:var(--muted); margin-top:0;">الأولوية لسطح المكتب في <strong>ويندوز 7</strong> عبر ملف الاختصار <code>معرض البطل.url</code>، ويمكن أيضاً إضافة اختصار للموبايل كالتالي:</p>
+      <ol style="font-size:13px; line-height:1.8; padding-right:18px;">
+        <li>افتح رابط البرنامج من متصفح الموبايل (Chrome / Safari).</li>
+        <li>افتح قائمة المتصفح (⋮ أو زر المشاركة).</li>
+        <li>اختر <strong>إضافة إلى الشاشة الرئيسية (Add to Home screen)</strong> ثم اضغط <strong>إضافة</strong>.</li>
+      </ol>
+    `;
+    openModal('إضافة أيقونة على الموبايل', html);
   }
 
   loadDB();
