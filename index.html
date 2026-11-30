@@ -553,6 +553,7 @@
                   <th>الصنف</th>
                   <th>المتاح</th>
                   <th>الكمية</th>
+                  <th>مبدئي / نهائي</th>
                   <th>سعر البيع</th>
                   <th>الإجمالي</th>
                   <th>التكلفة (FIFO)</th>
@@ -565,6 +566,9 @@
 
           <div id="sale-cost-warning" class="alert alert-danger" style="display:none; margin-top:10px;">
             <span class="ico"><svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span> تحذير: صافي سعر البيع بعد الخصم أقل من تكلفة البضاعة الفعلية!
+          </div>
+          <div id="sale-final-price-warning" class="alert alert-warning" style="display:none; margin-top:10px;">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span> <span id="sale-final-price-warning-text">تنبيه: يوجد صنف نزل سعره أو صافي سعره بعد الخصم عن السعر النهائي المحدد!</span>
           </div>
         </div>
 
@@ -658,7 +662,8 @@
           </div>
           <div class="form-row">
             <div class="form-group"><label>سعر الجملة (التكلفة) *</label><input type="number" id="inv-cost" min="0" placeholder="500" /></div>
-            <div class="form-group"><label>سعر البيع الموحد *</label><input type="number" id="inv-price" min="0" placeholder="750" /></div>
+            <div class="form-group"><label>سعر البيع المبدئي (للتفاوض والخصم) *</label><input type="number" id="inv-price" min="0" placeholder="850" /></div>
+            <div class="form-group"><label>سعر البيع النهائي (لا يقبل الفصال)</label><input type="number" id="inv-final-price" min="0" placeholder="اتركه فارغاً أو أقل/مساوٍ للمبدئي" /></div>
           </div>
           <div class="form-row">
             <div class="form-group"><label>الكمية *</label><input type="number" id="inv-qty" min="0" placeholder="5" /></div>
@@ -682,7 +687,8 @@
           <div class="form-row">
             <div class="form-group"><label>الكمية الجديدة *</label><input type="number" id="batch-add-qty" min="1" value="1" /></div>
             <div class="form-group"><label>تكلفة القطعة في هذه الدفعة *</label><input type="number" id="batch-add-cost" min="0" placeholder="600" /></div>
-            <div class="form-group"><label>تحديث سعر البيع (اختياري)</label><input type="number" id="batch-add-sell" min="0" placeholder="اتركه فارغاً بدون تغيير" /></div>
+            <div class="form-group"><label>تحديث السعر المبدئي (اختياري)</label><input type="number" id="batch-add-sell" min="0" placeholder="بدون تغيير" /></div>
+            <div class="form-group"><label>تحديث السعر النهائي (اختياري)</label><input type="number" id="batch-add-final-sell" min="0" placeholder="بدون تغيير" /></div>
           </div>
           <div class="form-row" style="margin-bottom:0;">
             <button class="btn btn-success" onclick="addBatchToExistingItem()"><span class="ico"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span> إضافة الدفعة للمخزون والمورد</button>
@@ -703,7 +709,7 @@
                 <th>اسم الصنف</th>
                 <th>الماركة</th>
                 <th>الكمية المتاحة</th>
-                <th>سعر البيع الموحد</th>
+                <th>السعر المبدئي / النهائي</th>
                 <th>قيمة المخزون بالتكلفة</th>
                 <th>الحالة</th>
                 <th>إجراءات</th>
@@ -762,12 +768,41 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card" style="margin-bottom:20px; border:1px solid #86efac; background:#f0fdf4;">
+        <h3 style="margin-top:0; color:#14532d;"><span class="ico"><svg viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span> تسجيل خصم فاتورة مورد (يخفض المستحق للمورد ويدخل كربح للمحل فوراً)</h3>
+        <div class="form-row">
+          <div class="form-group" style="flex:2;">
+            <label>المورد *</label>
+            <select id="sup-disc-id"></select>
+          </div>
+          <div class="form-group">
+            <label>مبلغ الخصم (جنيه) *</label>
+            <input type="number" id="sup-disc-amount" min="0.01" step="any" placeholder="مثال: 700" />
+          </div>
+          <div class="form-group" style="flex:2;">
+            <label>سبب / بيان الخصم *</label>
+            <input type="text" id="sup-disc-reason" placeholder="مثال: خصم نهاية فاتورة بقيمة 15200 أو تسوية بضاعة..." />
+          </div>
+          <button class="btn btn-success" onclick="addSupplierDiscount()">اعتماد الخصم وتخفيض المستحق</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
         <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg></span> حسابات الموردين</h3>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>اسم المورد</th><th>الهاتف</th><th>إجمالي المشتريات</th><th>المدفوع</th><th>المستحق له</th><th>إجراءات</th></tr></thead>
+            <thead><tr><th>اسم المورد</th><th>الهاتف</th><th>إجمالي المشتريات</th><th>خصومات المورد (ربح)</th><th>المدفوع</th><th>المستحق له</th><th>إجراءات</th></tr></thead>
             <tbody id="suppliers-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span> سجل خصومات الموردين وسبب كل خصم</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>التاريخ</th><th>المورد</th><th>قيمة الخصم (ربح للمحل)</th><th>سبب / بيان الخصم</th><th>إجراء</th></tr></thead>
+            <tbody id="supplier-discounts-body"></tbody>
           </table>
         </div>
       </div>
@@ -1587,6 +1622,9 @@
       if (!Array.isArray(db.wantedItems)) {
         db.wantedItems = [];
       }
+      if (!Array.isArray(db.supplierDiscounts)) {
+        db.supplierDiscounts = [];
+      }
       if (!db.setupLock) {
         db.setupLock = { locked: false, pin: '', unlockedSession: true };
       }
@@ -1614,12 +1652,12 @@
 
     // Daily Gross Profit (sales profit only, NO expenses deducted)
     const dailySales = validSales.filter(s => s.date === today);
-    const dailyProfit = dailySales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0);
+    const dailyProfit = dailySales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) + (Array.isArray(db.supplierDiscounts) ? db.supplierDiscounts.filter(d => d.date === today).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0);
     const dailySalesTotal = dailySales.reduce((sum, s) => sum + (Number(s.netTotal) || 0), 0);
 
     // Monthly Gross Profit (sales profit of current month only, NO expenses deducted)
     const monthlySales = validSales.filter(s => (s.date || '').startsWith(curMonth));
-    const monthlyGrossProfit = monthlySales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0);
+    const monthlyGrossProfit = monthlySales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) + (Array.isArray(db.supplierDiscounts) ? db.supplierDiscounts.filter(d => (d.date || '').startsWith(curMonth)).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0);
     const monthlySalesTotal = monthlySales.reduce((sum, s) => sum + (Number(s.netTotal) || 0), 0);
     const monthlyExpenses = db.expenses
       .filter(e => (e.date || '').startsWith(curMonth))
@@ -1627,8 +1665,18 @@
     // Monthly Net Profit (deducts current month expenses)
     const monthlyNetProfit = monthlyGrossProfit - monthlyExpenses;
 
-    // All-time Cumulative Gross & Net Profit
-    const totalGrossProfit = validSales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0);
+    const allSupDiscs = Array.isArray(db.supplierDiscounts) ? db.supplierDiscounts : [];
+    const dailySupDisc = allSupDiscs
+      .filter(d => d.date === today)
+      .reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+    const monthlySupDisc = allSupDiscs
+      .filter(d => (d.date || '').startsWith(curMonth))
+      .reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+    const totalSupDisc = allSupDiscs
+      .reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+
+    // All-time Cumulative Gross & Net Profit (includes supplier purchase discounts as store profit)
+    const totalGrossProfit = validSales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) + totalSupDisc;
     const totalSalesTotal = validSales.reduce((sum, s) => sum + (Number(s.netTotal) || 0), 0);
     const totalExpenses = db.expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
     const totalNetProfit = totalGrossProfit - totalExpenses;
@@ -1745,6 +1793,7 @@
       wallets: { cash: 0, vfcash: 0, instapay: 0 },
       periodState: { lastDayKey: todayStr(), lastMonthKey: monthStr(), closedDays: [], closedMonths: [] },
       wantedItems: [],
+      supplierDiscounts: [],
       setupLock: { locked: false, pin: '', unlockedSession: true },
       balancePrivacy: { pin: '', revealedSession: false }
     };
@@ -1881,21 +1930,45 @@
     });
   }
 
+  function getItemFinalPrice(item) {
+    if (!item) return 0;
+    const rawFinal = Number(item.finalPrice);
+    if (!isNaN(rawFinal) && rawFinal > 0) {
+      return Math.min(rawFinal, Number(item.sellPrice) || rawFinal);
+    }
+    return Number(item.sellPrice) || 0;
+  }
+
   function addNewItem() {
     const name = document.getElementById('inv-name').value.trim();
     const brand = document.getElementById('inv-brand').value.trim();
     const cost = parseFloat(document.getElementById('inv-cost').value);
     const price = parseFloat(document.getElementById('inv-price').value);
+    const finalRaw = document.getElementById('inv-final-price')?.value.trim() || '';
     const qty = parseInt(document.getElementById('inv-qty').value) || 0;
     const minAlert = parseInt(document.getElementById('inv-alert').value) || 0;
 
     if (!name || !brand || isNaN(cost) || isNaN(price)) {
-      alert('يرجى إدخال اسم الصنف والماركة وسعر الجملة وسعر البيع.');
+      alert('يرجى إدخال اسم الصنف والماركة وسعر الجملة وسعر البيع المبدئي.');
       return;
     }
 
+    let finalPrice = price;
+    if (finalRaw !== '') {
+      const parsedFinal = parseFloat(finalRaw);
+      if (isNaN(parsedFinal) || parsedFinal < 0) {
+        alert('يرجى إدخال سعر نهائي صحيح.');
+        return;
+      }
+      if (parsedFinal > price) {
+        alert('لا يمكن أن يكون السعر النهائي أكبر من السعر المبدئي.');
+        return;
+      }
+      finalPrice = parsedFinal;
+    }
+
     const code = 'ITM-' + (1001 + db.items.length);
-    db.items.push({ id: code, name, brand, sellPrice: price, minAlert });
+    db.items.push({ id: code, name, brand, sellPrice: price, finalPrice, minAlert });
 
     if (qty > 0) {
       const sup = activeSupplierId ? db.suppliers.find(s => s.id === activeSupplierId) : null;
@@ -1919,6 +1992,7 @@
     document.getElementById('inv-brand').value = '';
     document.getElementById('inv-cost').value = '';
     document.getElementById('inv-price').value = '';
+    if (document.getElementById('inv-final-price')) document.getElementById('inv-final-price').value = '';
     document.getElementById('inv-qty').value = '';
     saveDB();
     refreshAll();
@@ -1950,11 +2024,26 @@
       source: sup ? `مشتريات: ${sup.name}` : 'إضافة مخزون'
     });
 
+    const newFinalRaw = document.getElementById('batch-add-final-sell')?.value.trim() || '';
     if (newSellRaw !== '') {
       const newSell = parseFloat(newSellRaw);
       if (!isNaN(newSell) && newSell >= 0 && newSell !== item.sellPrice) {
         db.priceLogs.unshift({ date: nowStr(), itemName: item.name, oldPrice: item.sellPrice, newPrice: newSell });
         item.sellPrice = newSell;
+      }
+    }
+    if (newFinalRaw !== '') {
+      const newFinal = parseFloat(newFinalRaw);
+      if (!isNaN(newFinal) && newFinal >= 0) {
+        if (newFinal > item.sellPrice) {
+          alert('لا يمكن أن يكون السعر النهائي أكبر من السعر المبدئي.');
+          return;
+        }
+        const prevFinal = getItemFinalPrice(item);
+        if (newFinal !== prevFinal) {
+          db.priceLogs.unshift({ date: nowStr(), itemName: `${item.name} (نهائي)`, oldPrice: prevFinal, newPrice: newFinal });
+          item.finalPrice = newFinal;
+        }
       }
     }
 
@@ -1965,6 +2054,7 @@
     document.getElementById('batch-add-qty').value = 1;
     document.getElementById('batch-add-cost').value = '';
     document.getElementById('batch-add-sell').value = '';
+    if (document.getElementById('batch-add-final-sell')) document.getElementById('batch-add-final-sell').value = '';
     saveDB();
     refreshAll();
     alert(`تمت إضافة ${qty} قطعة من (${item.name}) للمخزون${sup ? ' وتسجيلها على المورد: ' + sup.name : ''}.`);
@@ -1991,7 +2081,10 @@
             <td>${it.name}</td>
             <td>${it.brand}</td>
             <td><strong>${stock}</strong></td>
-            <td>${fmt(it.sellPrice)} ج</td>
+            <td>
+              <div>مبدئي: <strong>${fmt(it.sellPrice)} ج</strong></div>
+              <small style="color:#0f766e; font-weight:700;">نهائي: ${fmt(getItemFinalPrice(it))} ج</small>
+            </td>
             <td>${fmtSecret(val)}</td>
             <td>${status}</td>
             <td>
@@ -2118,10 +2211,42 @@
 
   function changeItemSellPrice(itemId) {
     const item = db.items.find(i => i.id === itemId);
-    const newPrice = parseFloat(prompt(`سعر البيع الحالي لـ (${item.name}) هو ${item.sellPrice} ج.\nأدخل سعر البيع الجديد الموحد لجميع الدفعات:`, item.sellPrice));
-    if (isNaN(newPrice) || newPrice < 0 || newPrice === item.sellPrice) return;
-    db.priceLogs.unshift({ date: nowStr(), itemName: item.name, oldPrice: item.sellPrice, newPrice });
-    item.sellPrice = newPrice;
+    if (!item) return;
+    const curFinal = getItemFinalPrice(item);
+    const newPriceRaw = prompt(
+      `تعديل أسعار الصنف (${item.name}):\nالسعر المبدئي الحالي: ${item.sellPrice} ج\nأدخل السعر المبدئي الجديد:`,
+      item.sellPrice
+    );
+    if (newPriceRaw === null) return;
+    const newPrice = parseFloat(newPriceRaw);
+    if (isNaN(newPrice) || newPrice < 0) {
+      alert('يرجى إدخال سعر مبدئي صحيح.');
+      return;
+    }
+
+    const newFinalRaw = prompt(
+      `السعر النهائي الحالي (لا يقبل الفصال): ${curFinal} ج\nأدخل السعر النهائي الجديد (يجب ألا يتجاوز ${newPrice} ج):`,
+      curFinal
+    );
+    if (newFinalRaw === null) return;
+    const newFinal = parseFloat(newFinalRaw);
+    if (isNaN(newFinal) || newFinal < 0) {
+      alert('يرجى إدخال سعر نهائي صحيح.');
+      return;
+    }
+    if (newFinal > newPrice) {
+      alert('لا يمكن أن يكون السعر النهائي أكبر من السعر المبدئي.');
+      return;
+    }
+
+    if (newPrice !== item.sellPrice) {
+      db.priceLogs.unshift({ date: nowStr(), itemName: item.name, oldPrice: item.sellPrice, newPrice });
+      item.sellPrice = newPrice;
+    }
+    if (newFinal !== curFinal) {
+      db.priceLogs.unshift({ date: nowStr(), itemName: `${item.name} (نهائي)`, oldPrice: curFinal, newPrice: newFinal });
+    }
+    item.finalPrice = newFinal;
     saveDB();
     refreshAll();
   }
@@ -2264,7 +2389,18 @@
   }
 
   function updateCartPrice(idx, val) {
-    saleCart[idx].sellPrice = parseFloat(val) || 0;
+    const line = saleCart[idx];
+    if (!line) return;
+    const item = db.items.find(i => i.id === line.itemId);
+    const minFinal = getItemFinalPrice(item);
+    const nextPrice = parseFloat(val) || 0;
+    if (minFinal > 0 && nextPrice < minFinal - 0.001) {
+      alert(`لا يمكن النزول بسعر القطعة عن السعر النهائي المحدد للصنف (${fmt(minFinal)} ج).`);
+      line.sellPrice = minFinal;
+      renderSaleCart();
+      return;
+    }
+    line.sellPrice = nextPrice;
     renderSaleCart();
   }
 
@@ -2289,7 +2425,11 @@
           <td><strong>${item.name}</strong><br><small style="color:var(--muted)">${item.brand}</small></td>
           <td>${avail}</td>
           <td><input type="number" value="${line.qty}" min="1" max="${avail}" style="width:65px;" onchange="updateCartQty(${idx}, this.value)" /></td>
-          <td><input type="number" value="${line.sellPrice}" min="0" style="width:85px;" onchange="updateCartPrice(${idx}, this.value)" /></td>
+          <td style="white-space:nowrap;">
+            <div>مبدئي: <strong>${fmt(item.sellPrice)} ج</strong></div>
+            <small style="color:#0f766e; font-weight:700;">نهائي: ${fmt(getItemFinalPrice(item))} ج</small>
+          </td>
+          <td><input type="number" value="${line.sellPrice}" min="${getItemFinalPrice(item)}" style="width:90px;" onchange="updateCartPrice(${idx}, this.value)" /></td>
           <td><strong>${fmt(line.qty * line.sellPrice)}</strong></td>
           <td style="color:var(--muted);">${fmt(fifo.totalCost)}</td>
           <td><button class="btn btn-danger btn-sm" onclick="removeCartItem(${idx})">✕</button></td>
@@ -2297,6 +2437,17 @@
       `;
     });
     recalcSaleTotals();
+  }
+
+  function getSaleFinalPriceFloor() {
+    let floorTotal = 0;
+    saleCart.forEach(line => {
+      const item = db.items.find(i => i.id === line.itemId);
+      const minUnit = getItemFinalPrice(item);
+      const effectiveUnit = Math.max(minUnit, Number(line.sellPrice) || 0);
+      floorTotal += line.qty * effectiveUnit;
+    });
+    return floorTotal;
   }
 
   function recalcSaleTotals() {
@@ -2320,6 +2471,17 @@
 
     const warnBox = document.getElementById('sale-cost-warning');
     warnBox.style.display = (saleCart.length > 0 && netTotal < totalCOGS) ? 'block' : 'none';
+
+    const finalFloor = getSaleFinalPriceFloor();
+    const finalWarnBox = document.getElementById('sale-final-price-warning');
+    const finalWarnTxt = document.getElementById('sale-final-price-warning-text');
+    const belowFinal = saleCart.length > 0 && finalFloor > 0 && netTotal < finalFloor - 0.01;
+    if (finalWarnBox) {
+      finalWarnBox.style.display = belowFinal ? 'block' : 'none';
+      if (belowFinal && finalWarnTxt) {
+        finalWarnTxt.textContent = `الخصم أنزل الصافي (${fmt(netTotal)} ج) عن السعر النهائي المسموح للأصناف (${fmt(finalFloor)} ج).`;
+      }
+    }
 
     updatePaymentSplit(netTotal);
   }
@@ -2346,11 +2508,25 @@
   function submitSale() {
     if (!saleCart.length) { alert('الفاتورة فارغة!'); return; }
 
+    for (const l of saleCart) {
+      const it = db.items.find(i => i.id === l.itemId);
+      const minUnit = getItemFinalPrice(it);
+      if (minUnit > 0 && (Number(l.sellPrice) || 0) < minUnit - 0.001) {
+        alert(`سعر الصنف (${it ? it.name : l.itemId}) أقل من السعر النهائي المحدد (${fmt(minUnit)} ج).`);
+        return;
+      }
+    }
+
     const subtotal = saleCart.reduce((s, l) => s + l.qty * l.sellPrice, 0);
     const dType = document.getElementById('sale-discount-type').value;
     const dVal = parseFloat(document.getElementById('sale-discount-val').value) || 0;
     const discount = dType === 'percent' ? (subtotal * dVal / 100) : dVal;
     const netTotal = Math.max(0, subtotal - discount);
+    const finalFloor = getSaleFinalPriceFloor();
+    if (finalFloor > 0 && netTotal < finalFloor - 0.01) {
+      alert(`لا يمكن اعتماد الفاتورة لأن الصافي بعد الخصم (${fmt(netTotal)} ج) أقل من السعر النهائي المحدد للأصناف (${fmt(finalFloor)} ج).`);
+      return;
+    }
 
     const cash = parseFloat(document.getElementById('pay-cash').value) || 0;
     const vfcash = parseFloat(document.getElementById('pay-vfcash').value) || 0;
@@ -2616,9 +2792,24 @@
     const vfcash = parseFloat(document.getElementById('edit-pay-vf')?.value) || 0;
     const instapay = parseFloat(document.getElementById('edit-pay-ip')?.value) || 0;
 
+    let editFinalFloor = 0;
+    for (const l of editSaleDraftLines) {
+      const it = db.items.find(i => i.id === l.itemId);
+      const minUnit = getItemFinalPrice(it);
+      if (minUnit > 0 && (Number(l.sellPrice) || 0) < minUnit - 0.001) {
+        alert(`سعر الصنف (${it ? it.name : l.itemId}) أقل من السعر النهائي المحدد (${fmt(minUnit)} ج).`);
+        return;
+      }
+      editFinalFloor += (Number(l.qty) || 0) * Math.max(minUnit, Number(l.sellPrice) || 0);
+    }
+
     const subtotal = editSaleDraftLines.reduce((s, l) => s + l.qty * l.sellPrice, 0);
     const discount = dType === 'percent' ? (subtotal * dVal / 100) : dVal;
     const netTotal = Math.max(0, subtotal - discount);
+    if (editFinalFloor > 0 && netTotal < editFinalFloor - 0.01) {
+      alert(`لا يمكن اعتماد التعديل لأن الصافي بعد الخصم (${fmt(netTotal)} ج) أقل من السعر النهائي المحدد للأصناف (${fmt(editFinalFloor)} ج).`);
+      return;
+    }
     const paidSum = cash + vfcash + instapay;
 
     if (paidSum > netTotal + 0.01) {
@@ -3284,18 +3475,118 @@
 
 
 
+  function populateSupplierDiscountSelect() {
+    const sel = document.getElementById('sup-disc-id');
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = db.suppliers.map(s => `<option value="${s.id}">${s.name} (مستحق: ${fmt(Math.max(0, s.totalPurchased - s.totalPaid))} ج)</option>`).join('');
+    if (prev && db.suppliers.some(s => s.id === prev)) sel.value = prev;
+  }
+
+  function addSupplierDiscount() {
+    const supId = document.getElementById('sup-disc-id')?.value || '';
+    const amt = parseFloat(document.getElementById('sup-disc-amount')?.value);
+    const reason = (document.getElementById('sup-disc-reason')?.value || '').trim();
+
+    if (!supId) {
+      alert('يرجى اختيار المورد أولاً.');
+      return;
+    }
+    if (isNaN(amt) || amt <= 0) {
+      alert('يرجى إدخال مبلغ خصم صحيح أكبر من صفر.');
+      return;
+    }
+    if (!reason) {
+      alert('يرجى كتابة سبب / بيان الخصم.');
+      return;
+    }
+
+    const sup = db.suppliers.find(s => s.id === supId);
+    if (!sup) return;
+
+    const currentRem = Math.max(0, (Number(sup.totalPurchased) || 0) - (Number(sup.totalPaid) || 0));
+    if (amt > currentRem + 0.01) {
+      alert(`قيمة الخصم (${fmt(amt)} ج) أكبر من الرصيد المستحق للمورد (${fmt(currentRem)} ج).`);
+      return;
+    }
+
+    if (!Array.isArray(db.supplierDiscounts)) db.supplierDiscounts = [];
+    const discId = 'SDISC-' + (Date.now().toString().slice(-6));
+    sup.totalPurchased = Math.max(0, (Number(sup.totalPurchased) || 0) - amt);
+
+    db.supplierDiscounts.unshift({
+      id: discId,
+      date: todayStr(),
+      timestamp: nowStr(),
+      supplierId: sup.id,
+      supplierName: sup.name,
+      amount: amt,
+      reason
+    });
+
+    document.getElementById('sup-disc-amount').value = '';
+    document.getElementById('sup-disc-reason').value = '';
+    saveDB();
+    refreshAll();
+    alert(`تم اعتماد خصم بقيمة ${fmt(amt)} ج على المورد (${sup.name}) وتخفيض المستحق له واحتسابه كربح للمحل.`);
+  }
+
+  function deleteSupplierDiscount(discId) {
+    if (!Array.isArray(db.supplierDiscounts)) return;
+    const d = db.supplierDiscounts.find(x => x.id === discId);
+    if (!d) return;
+    if (!confirm(`إلغاء خصم المورد (${d.supplierName}) بقيمة ${fmt(d.amount)} ج وإعادة المبلغ للمستحق له؟`)) return;
+
+    const sup = db.suppliers.find(s => s.id === d.supplierId);
+    if (sup) {
+      sup.totalPurchased = (Number(sup.totalPurchased) || 0) + (Number(d.amount) || 0);
+    }
+    db.supplierDiscounts = db.supplierDiscounts.filter(x => x.id !== discId);
+    saveDB();
+    refreshAll();
+  }
+
+  function renderSupplierDiscounts() {
+    const tbody = document.getElementById('supplier-discounts-body');
+    if (!tbody) return;
+    const list = Array.isArray(db.supplierDiscounts) ? db.supplierDiscounts : [];
+    tbody.innerHTML = '';
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);">لا توجد خصومات موردين مسجلة بعد.</td></tr>`;
+      return;
+    }
+    list.forEach(d => {
+      tbody.innerHTML += `
+        <tr>
+          <td>${d.date}</td>
+          <td><strong>${d.supplierName}</strong></td>
+          <td style="color:var(--success);font-weight:700;">+${fmtSecret(d.amount)}</td>
+          <td>${d.reason}</td>
+          <td><button class="btn btn-danger btn-sm" onclick="deleteSupplierDiscount('${d.id}')">حذف</button></td>
+        </tr>
+      `;
+    });
+  }
+
   function renderSuppliers() {
+    populateSupplierDiscountSelect();
+    renderSupplierDiscounts();
     const tbody = document.getElementById('suppliers-body');
     tbody.innerHTML = '';
     const canEditOpening = isSetupModeOpen();
+    const allDiscs = Array.isArray(db.supplierDiscounts) ? db.supplierDiscounts : [];
     db.suppliers.forEach(s => {
       const rem = s.totalPurchased - s.totalPaid;
       const openDebt = Number(s.openingDebt || 0);
+      const supDiscTotal = allDiscs
+        .filter(d => d.supplierId === s.id || (!d.supplierId && d.supplierName === s.name))
+        .reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
       tbody.innerHTML += `
         <tr>
           <td><strong>${s.name}</strong>${openDebt > 0 ? `<br><small style="color:#b45309;">رصيد بداية: ${fmt(openDebt)} ج</small>` : ''}</td>
           <td>${s.phone || '-'}</td>
           <td>${fmtSecret(s.totalPurchased)}</td>
+          <td style="color:var(--success);font-weight:700;">+${fmtSecret(supDiscTotal)}</td>
           <td>${fmtSecret(s.totalPaid)}</td>
           <td style="color:${rem > 0 ? 'var(--danger)' : 'var(--success)'}; font-weight:700;">${fmtSecret(rem)}</td>
           <td>
@@ -3335,6 +3626,17 @@
         <td>${r.qty || '-'}</td>
         <td>${fmt(unitC)} ج</td>
         <td><strong>-${fmt(r.value)} ج</strong></td>
+      </tr>`;
+    });
+    const supDiscs = (db.supplierDiscounts || []).filter(d => d.supplierId === supId || (!d.supplierId && d.supplierName === s.name));
+    supDiscs.forEach(d => {
+      tableHtml += `<tr style="background:#f0fdf4; color:#166534;">
+        <td><strong>${d.id || 'خصم'} — خصم مورد (ربح)</strong></td>
+        <td>${d.date}</td>
+        <td><strong>سبب الخصم:</strong> ${d.reason || '-'}</td>
+        <td>-</td>
+        <td>-</td>
+        <td><strong>-${fmt(d.amount)} ج</strong></td>
       </tr>`;
     });
     if (!purs.length && !supRets.length && openDebt <= 0) {
@@ -4786,7 +5088,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v31.html';
+    return 'maarad-el-batal-v35.html';
   }
 
   function downloadWin7Shortcut() {
