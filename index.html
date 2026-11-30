@@ -1112,8 +1112,18 @@
 
         <div id="fb-last-sync-label" style="font-size:12px; color:var(--muted); margin-top:10px;">آخر مزامنة سحابية: لم تتم بعد</div>
 
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-          <button class="btn btn-outline btn-sm" onclick="pullFromFirebaseCloud(true, true)">↓ سحب البيانات من السحابة</button>
+        <div class="form-row" style="margin-top:10px; margin-bottom:6px; align-items:center;">
+          <div class="form-group" style="flex:2;">
+            <label>وضع حماية الجهاز (الأولوية لنسخة الويندوز الرئيسية)</label>
+            <select id="fb-device-role" onchange="saveDeviceRoleFromUI()">
+              <option value="master">جهاز رئيسي (ويندوز) — لا يُستبدل تلقائياً من السحابة (سحب يدوي فقط)</option>
+              <option value="secondary">جهاز فرعي (موبايل) — يرفع تعديلاته ويسحب الجديد تلقائياً دون الكتابة فوق الرئيسي</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+          <button class="btn btn-outline btn-sm" onclick="pullFromFirebaseCloud(true, true)">↓ سحب البيانات من السحابة (يدوي)</button>
           <button class="btn btn-outline btn-sm" style="border-color:#fca5a5; color:#991b1b;" onclick="clearFirebaseConfigFromUI()">فصل المزامنة</button>
         </div>
       </div>
@@ -1239,14 +1249,15 @@
   let purCart = [];
 
   // =========================================================================
-  // AUTOMATIC CLOUD SYNC LAYER (Firebase Realtime Database + Sync Code)
+  // AUTOMATIC CLOUD SYNC LAYER (Master Device Protection + Manual Pull Option)
   // =========================================================================
   const FIREBASE_CONFIG = {
     databaseURL: "",
-    syncCode: ""
+    syncCode: "",
+    defaultRole: "master"
   };
 
-  const FB_LOCAL_CFG_KEY = "maarad_el_batal_fb_cfg_v2";
+  const FB_LOCAL_CFG_KEY = "maarad_el_batal_fb_cfg_v3";
   let isApplyingRemoteState = false;
   let cloudPushTimer = null;
   let cloudPollTimer = null;
@@ -1260,12 +1271,23 @@
     } catch (e) {}
     return {
       databaseURL: (saved.databaseURL || FIREBASE_CONFIG.databaseURL || "").trim().replace(/\/+$/, ""),
-      syncCode: (saved.syncCode || FIREBASE_CONFIG.syncCode || "").trim()
+      syncCode: (saved.syncCode || FIREBASE_CONFIG.syncCode || "").trim(),
+      role: saved.role || FIREBASE_CONFIG.defaultRole || "master"
     };
   }
 
+  function saveDeviceRoleFromUI() {
+    const cfg = getActiveFirebaseConfig();
+    const roleSel = document.getElementById("fb-device-role")?.value || "master";
+    localStorage.setItem(FB_LOCAL_CFG_KEY, JSON.stringify({
+      databaseURL: cfg.databaseURL,
+      syncCode: cfg.syncCode,
+      role: roleSel
+    }));
+    startAutoCloudSyncLoop();
+  }
+
   function hashSyncCode(codeStr) {
-    // Deterministic safe key from syncCode so devices sharing the exact code read/write the same cloud node
     let h1 = 0x811c9dc5;
     let h2 = 0x01000193;
     for (let i = 0; i < codeStr.length; i++) {
@@ -1290,9 +1312,12 @@
   }
 
   function updateCloudUIWidgets() {
+    const cfg = getActiveFirebaseConfig();
+    const isMaster = cfg.role !== "secondary";
     const pill = document.getElementById("cloud-sync-pill");
     if (pill) {
-      pill.textContent = cloudSyncStatus.label;
+      const roleTag = isMaster ? " [رئيسي]" : " [فرعي]";
+      pill.textContent = cloudSyncStatus.state === "off" ? cloudSyncStatus.label : (cloudSyncStatus.label + roleTag);
       pill.style.background = cloudSyncStatus.bg;
       pill.style.color = cloudSyncStatus.color;
     }
@@ -1300,7 +1325,7 @@
     const badge = document.getElementById("fb-conn-badge");
     if (badge) {
       if (cloudSyncStatus.state === "synced") {
-        badge.textContent = "متصل بالسحابة ✓";
+        badge.textContent = isMaster ? "متصل بالسحابة ✓ (رئيسي)" : "متصل بالسحابة ✓ (فرعي)";
         badge.style.background = "#dcfce7";
         badge.style.color = "#166534";
       } else if (cloudSyncStatus.state === "syncing") {
@@ -1367,7 +1392,11 @@
     setCloudStatus("syncing", "☁️ جاري الرفع...");
     try {
       const payload = Object.assign({}, db, {
-        _meta: Object.assign({}, db._meta, { updatedAt: Date.now(), lastPushAt: new Date().toISOString() })
+        _meta: Object.assign({}, db._meta, {
+          updatedAt: Date.now(),
+          sourceRole: cfg.role || "master",
+          lastPushAt: new Date().toISOString()
+        })
       });
       db._meta.updatedAt = payload._meta.updatedAt;
       localStorage.setItem(DB_KEY, JSON.stringify(db));
@@ -1397,6 +1426,8 @@
   async function pullFromFirebaseCloud(force = false, showNotify = false) {
     const cfg = getActiveFirebaseConfig();
     const endpoint = buildFirebaseEndpoint(cfg);
+    const isMaster = cfg.role !== "secondary";
+
     if (!endpoint) {
       setCloudStatus("off", "☁️ السحابة: غير مفعّلة");
       if (showNotify) alert("يرجى إدخال رابط Firebase Realtime Database وكود المزامنة أولاً.");
@@ -1420,10 +1451,23 @@
         return true;
       }
 
+      // Master device (Windows): NEVER overwritten automatically by background pull; only overwritten when user explicitly pulls manually
+      if (isMaster && !force) {
+        await pushToFirebaseCloud();
+        return true;
+      }
+
       const remoteTs = Number((remoteData._meta && remoteData._meta.updatedAt) || 0);
       const localTs = Number((db._meta && db._meta.updatedAt) || 0);
 
       if (force || remoteTs > localTs) {
+        if (force && isMaster) {
+          const ok = confirm("سيتم استبدال بيانات هذا الجهاز (الرئيسي) بالبيانات المسحوبة من السحابة. هل أنت متأكد؟");
+          if (!ok) {
+            setCloudStatus("synced", "☁️ متصل بالسحابة ✓", true);
+            return false;
+          }
+        }
         isApplyingRemoteState = true;
         const preserveSession = {
           setupUnlocked: !!(db.setupLock && db.setupLock.unlockedSession),
@@ -1437,8 +1481,8 @@
         localStorage.setItem(DB_KEY, JSON.stringify(db));
         refreshAll();
         isApplyingRemoteState = false;
-        if (showNotify) alert("تم سحب أحدث البيانات من السحابة بنجاح.");
-      } else if (localTs > remoteTs) {
+        if (showNotify) alert("تم سحب البيانات من السحابة بنجاح.");
+      } else if (localTs > remoteTs && !isMaster) {
         await pushToFirebaseCloud();
         if (showNotify) alert("تمت مزامنة بياناتك الأحدث مع السحابة.");
         return true;
@@ -1456,6 +1500,15 @@
   }
 
   function syncCloudNow(showToast = false) {
+    const cfg = getActiveFirebaseConfig();
+    const isMaster = cfg.role !== "secondary";
+    if (isMaster) {
+      // On Master device, sync pushes latest local state; pulling from mobile/cloud uses explicit "سحب البيانات من السحابة"
+      pushToFirebaseCloud().then(() => {
+        if (showToast) alert("تم رفع وتأكيد نسخة الجهاز الرئيسي على السحابة. لسحب بيانات من السحابة استخدم زر «سحب البيانات من السحابة».");
+      });
+      return;
+    }
     pullFromFirebaseCloud(true, showToast);
   }
 
@@ -1463,14 +1516,17 @@
     const cfg = getActiveFirebaseConfig();
     const fUrl = document.getElementById("fb-databaseURL");
     const fCode = document.getElementById("fb-sync-code");
+    const fRole = document.getElementById("fb-device-role");
     if (fUrl) fUrl.value = cfg.databaseURL || "";
     if (fCode) fCode.value = cfg.syncCode || "";
+    if (fRole) fRole.value = cfg.role || "master";
     updateCloudUIWidgets();
   }
 
   function saveFirebaseConfigFromUI() {
     const dbUrl = (document.getElementById("fb-databaseURL")?.value || "").trim().replace(/\/+$/, "");
     const syncCode = (document.getElementById("fb-sync-code")?.value || "").trim();
+    const role = document.getElementById("fb-device-role")?.value || "master";
     if (!dbUrl) {
       alert("يرجى إدخال رابط Firebase Realtime Database.");
       return;
@@ -1479,12 +1535,14 @@
       alert("يرجى إدخال كود المزامنة (نفس الكود المستخدم في باقي الأجهزة).");
       return;
     }
-    localStorage.setItem(FB_LOCAL_CFG_KEY, JSON.stringify({ databaseURL: dbUrl, syncCode }));
+    localStorage.setItem(FB_LOCAL_CFG_KEY, JSON.stringify({ databaseURL: dbUrl, syncCode, role }));
     startAutoCloudSyncLoop();
-    pullFromFirebaseCloud(false, false).then(() => {
+    if (role === "secondary") {
+      pullFromFirebaseCloud(false, false).then(() => pushToFirebaseCloud());
+    } else {
       pushToFirebaseCloud();
-    });
-    alert("تم حفظ الرابط وكود المزامنة وتفعيل المزامنة التلقائية بنجاح.");
+    }
+    alert("تم حفظ الرابط وكود المزامنة ووضع حماية الجهاز بنجاح.");
   }
 
   function clearFirebaseConfigFromUI() {
@@ -1503,9 +1561,11 @@
       return;
     }
     setCloudStatus("synced", "☁️ متصل بالسحابة ✓");
-    cloudPollTimer = setInterval(() => {
-      pullFromFirebaseCloud(false, false);
-    }, 15000);
+    if (cfg.role === "secondary") {
+      cloudPollTimer = setInterval(() => {
+        pullFromFirebaseCloud(false, false);
+      }, 15000);
+    }
   }
 
   function saveDB() {
@@ -4726,7 +4786,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v30.html';
+    return 'maarad-el-batal-v31.html';
   }
 
   function downloadWin7Shortcut() {
