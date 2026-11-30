@@ -1914,6 +1914,7 @@
     const q = (document.getElementById('inv-filter')?.value || '').toLowerCase();
     const tbody = document.getElementById('inventory-body');
     tbody.innerHTML = '';
+    const setupOpen = isSetupModeOpen();
 
     db.items
       .filter(it => it.name.toLowerCase().includes(q) || it.brand.toLowerCase().includes(q) || it.id.toLowerCase().includes(q))
@@ -1936,11 +1937,39 @@
             <td>
               <button class="btn btn-outline btn-sm" onclick="viewItemBatches('${it.id}')">الدفعات (${db.batches.filter(b=>b.itemId===it.id && b.remQty>0).length})</button>
               <button class="btn btn-outline btn-sm" onclick="changeItemSellPrice('${it.id}')">تعديل سعر البيع</button>
+              ${setupOpen ? `<button class="btn btn-warning btn-sm" onclick="editItemNameInSetup('${it.id}')">تعديل الاسم</button>` : ''}
               <button class="btn btn-primary btn-sm" onclick="quickPrintItem('${it.id}')">طباعة QR</button>
             </td>
           </tr>
         `;
       });
+  }
+
+  function editItemNameInSetup(itemId) {
+    if (!isSetupModeOpen()) {
+      alert('تعديل اسم الصنف متاح فقط أثناء فتح وضع التأسيس بالرقم السري.');
+      return;
+    }
+    const item = db.items.find(i => i.id === itemId);
+    if (!item) return;
+    const newName = prompt(`تعديل اسم الصنف (${item.id}) — متاح في وضع التأسيس فقط:
+الاسم الحالي: ${item.name}`, item.name);
+    if (newName === null) return;
+    const trimmedName = newName.trim();
+    if (!trimmedName) {
+      alert('لا يمكن ترك اسم الصنف فارغاً.');
+      return;
+    }
+    const newBrand = prompt(`تعديل الماركة للصنف (${trimmedName}) (اتركها كما هي إن لم تخطئ فيها):`, item.brand || '');
+    if (newBrand === null) return;
+    const trimmedBrand = newBrand.trim() || item.brand;
+
+    if (trimmedName === item.name && trimmedBrand === item.brand) return;
+    item.name = trimmedName;
+    item.brand = trimmedBrand;
+    saveDB();
+    refreshAll();
+    alert(`تم تحديث بيانات الصنف (${item.id}) إلى: ${item.name} (${item.brand}).`);
   }
 
   function quickPrintItem(itemId) {
@@ -4697,7 +4726,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v28.html';
+    return 'maarad-el-batal-v30.html';
   }
 
   function downloadWin7Shortcut() {
