@@ -699,7 +699,14 @@
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <h3 style="margin:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></span> قائمة الأصناف والدفعات (FIFO)</h3>
-          <input type="text" id="inv-filter" placeholder="بحث بالاسم أو الماركة أو الكود..." oninput="renderInventory()" style="width:260px;" />
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input type="text" id="inv-filter" placeholder="بحث شامل بالاسم أو الماركة أو الكود أو الباركود..." oninput="onInventoryFilterInput()" style="width:280px;" />
+            <select id="inv-page-size" onchange="onInventoryPageSizeChange()" title="عدد الأصناف في الصفحة">
+              <option value="25" selected>25 صنف / صفحة</option>
+              <option value="50">50 صنف / صفحة</option>
+              <option value="100">100 صنف / صفحة</option>
+            </select>
+          </div>
         </div>
         <div class="table-wrap">
           <table>
@@ -718,6 +725,7 @@
             <tbody id="inventory-body"></tbody>
           </table>
         </div>
+        <div id="inventory-pagination-bar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:12px; padding-top:10px; border-top:1px solid var(--border);"></div>
       </div>
     </section>
 
@@ -1875,15 +1883,70 @@
     if (bd) bd.classList.toggle('open', nextOpen);
   }
 
+  let activeSectionId = 'dashboard';
+
+  function refreshActiveSection(sectionId = activeSectionId) {
+    updateSetupModeUI();
+    switch (sectionId) {
+      case 'dashboard':
+        renderDashboard();
+        break;
+      case 'sales':
+        const dl = document.getElementById('customers-datalist');
+        if (dl) dl.innerHTML = db.customers.map(c => `<option value="${c.name}">`).join('');
+        renderSalesHistory();
+        updateSaleCustomerDebtBox();
+        break;
+      case 'inventory':
+        populateSelects();
+        renderInventory();
+        break;
+      case 'customers':
+        renderCustomers();
+        break;
+      case 'suppliers':
+        renderSuppliers();
+        break;
+      case 'treasury':
+        renderTreasury();
+        break;
+      case 'expenses':
+        renderExpenses();
+        break;
+      case 'returns':
+        populateSelects();
+        renderReturns();
+        break;
+      case 'reports':
+        renderReports();
+        break;
+      case 'shortages':
+        renderShortagesPage();
+        break;
+      case 'qrprint':
+        populateSelects();
+        generateQRLabels();
+        break;
+      case 'stocktake':
+        renderStocktake();
+        break;
+      case 'backup':
+        loadFirebaseConfigInputs();
+        break;
+      default:
+        refreshAll();
+    }
+  }
+
   function showSection(id, btn) {
+    activeSectionId = id;
     document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
     document.getElementById('sec-' + id).classList.add('active');
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
     if (btn) btn.classList.add('active');
     document.getElementById('page-title').textContent = titles[id] || '';
     if (window.innerWidth <= 820) toggleMobileSidebar(false);
-    refreshAll();
-    if (id === 'qrprint') generateQRLabels();
+    refreshActiveSection(id);
     if (id === 'sales') setTimeout(() => document.getElementById('sale-search')?.focus(), 50);
   }
 
@@ -1998,6 +2061,37 @@
     refreshAll();
   }
 
+  function getLatestBatchUnitCost(itemId) {
+    if (!itemId || !Array.isArray(db.batches)) return '';
+    const itemBatches = db.batches.filter(b => b.itemId === itemId);
+    if (!itemBatches.length) return '';
+    const lastBatch = itemBatches[itemBatches.length - 1];
+    const cost = Number(lastBatch.unitCost);
+    return (!isNaN(cost) && cost >= 0) ? cost : '';
+  }
+
+  function onBatchAddItemSelected(itemId) {
+    const costEl = document.getElementById('batch-add-cost');
+    const sellEl = document.getElementById('batch-add-sell');
+    const finalEl = document.getElementById('batch-add-final-sell');
+    if (!costEl || !sellEl || !finalEl) return;
+
+    if (!itemId) {
+      costEl.value = '';
+      sellEl.value = '';
+      finalEl.value = '';
+      return;
+    }
+
+    const item = db.items.find(i => i.id === itemId);
+    if (!item) return;
+
+    const latestCost = getLatestBatchUnitCost(itemId);
+    costEl.value = latestCost !== '' ? latestCost : '';
+    sellEl.value = (item.sellPrice !== undefined && item.sellPrice !== null) ? item.sellPrice : '';
+    finalEl.value = getItemFinalPrice(item);
+  }
+
   function addBatchToExistingItem() {
     const itemId = document.getElementById('batch-add-item').value;
     const qty = parseInt(document.getElementById('batch-add-qty').value) || 0;
@@ -2045,6 +2139,8 @@
           item.finalPrice = newFinal;
         }
       }
+    } else if (getItemFinalPrice(item) > item.sellPrice) {
+      item.finalPrice = item.sellPrice;
     }
 
     if (sup) {
@@ -2060,42 +2156,131 @@
     alert(`تمت إضافة ${qty} قطعة من (${item.name}) للمخزون${sup ? ' وتسجيلها على المورد: ' + sup.name : ''}.`);
   }
 
+  let currentInvPage = 1;
+
+  function onInventoryFilterInput() {
+    currentInvPage = 1;
+    renderInventory();
+  }
+
+  function onInventoryPageSizeChange() {
+    currentInvPage = 1;
+    renderInventory();
+  }
+
+  function goToInventoryPage(pageNum) {
+    currentInvPage = Math.max(1, parseInt(pageNum, 10) || 1);
+    renderInventory();
+  }
+
+  function renderInventoryPagination(totalFiltered, totalAll, totalPages, pageSize) {
+    const bar = document.getElementById('inventory-pagination-bar');
+    if (!bar) return;
+
+    if (totalFiltered === 0) {
+      bar.innerHTML = `<span style="font-size:12.5px; color:var(--muted);">لا توجد أصناف مطابقة للبحث (إجمالي المخزون: ${totalAll} صنف).</span>`;
+      return;
+    }
+
+    const startIdx = (currentInvPage - 1) * pageSize + 1;
+    const endIdx = Math.min(totalFiltered, currentInvPage * pageSize);
+
+    let buttonsHtml = '';
+    if (totalPages > 1) {
+      buttonsHtml += `<button type="button" class="btn btn-outline btn-sm" ${currentInvPage <= 1 ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : `onclick="goToInventoryPage(${currentInvPage - 1})"`}>السابق</button>`;
+
+      const pagesToShow = new Set([1, totalPages, currentInvPage, currentInvPage - 1, currentInvPage + 1]);
+      const sortedPages = Array.from(pagesToShow).filter(p => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+
+      let prevP = 0;
+      sortedPages.forEach(p => {
+        if (prevP && p - prevP > 1) {
+          buttonsHtml += `<span style="padding:0 4px; color:var(--muted);">...</span>`;
+        }
+        const isCur = p === currentInvPage;
+        buttonsHtml += `<button type="button" class="btn ${isCur ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="goToInventoryPage(${p})">${p}</button>`;
+        prevP = p;
+      });
+
+      buttonsHtml += `<button type="button" class="btn btn-outline btn-sm" ${currentInvPage >= totalPages ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : `onclick="goToInventoryPage(${currentInvPage + 1})"`}>التالي</button>`;
+    }
+
+    const filterNote = totalFiltered < totalAll ? ` (نتائج البحث من أصل ${totalAll} صنف)` : '';
+    bar.innerHTML = `
+      <div style="font-size:12.5px; color:var(--muted);">
+        عرض <strong>${startIdx}</strong> إلى <strong>${endIdx}</strong> من إجمالي <strong>${totalFiltered}</strong> صنف${filterNote} — صفحة <strong>${currentInvPage}</strong> من <strong>${totalPages}</strong>
+      </div>
+      <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">${buttonsHtml}</div>
+    `;
+  }
+
   function renderInventory() {
-    const q = (document.getElementById('inv-filter')?.value || '').toLowerCase();
+    const rawFilter = document.getElementById('inv-filter')?.value || '';
+    const q = rawFilter.trim().toLowerCase();
+    const qNorm = normalizeScanCode(rawFilter).toLowerCase();
+    const pageSize = parseInt(document.getElementById('inv-page-size')?.value, 10) || 25;
     const tbody = document.getElementById('inventory-body');
-    tbody.innerHTML = '';
+    if (!tbody) return;
     const setupOpen = isSetupModeOpen();
 
-    db.items
-      .filter(it => it.name.toLowerCase().includes(q) || it.brand.toLowerCase().includes(q) || it.id.toLowerCase().includes(q))
-      .forEach(it => {
-        const stock = getItemStock(it.id);
-        const val = getItemCostValue(it.id);
-        let status = '<span class="badge-ok">متوفر</span>';
-        if (stock === 0) status = '<span class="badge-out">نفد</span>';
-        else if (stock <= it.minAlert) status = '<span class="badge-low">قرب النفاد</span>';
+    // Always search across ALL db.items first regardless of current page
+    const filtered = !q ? db.items : db.items.filter(it =>
+      (it.name || '').toLowerCase().includes(q) ||
+      (it.brand || '').toLowerCase().includes(q) ||
+      (it.id || '').toLowerCase().includes(q) ||
+      (qNorm && normalizeScanCode(it.id).toLowerCase().includes(qNorm))
+    );
 
-        tbody.innerHTML += `
-          <tr>
-            <td><strong>${it.id}</strong></td>
-            <td>${it.name}</td>
-            <td>${it.brand}</td>
-            <td><strong>${stock}</strong></td>
-            <td>
-              <div>مبدئي: <strong>${fmt(it.sellPrice)} ج</strong></div>
-              <small style="color:#0f766e; font-weight:700;">نهائي: ${fmt(getItemFinalPrice(it))} ج</small>
-            </td>
-            <td>${fmtSecret(val)}</td>
-            <td>${status}</td>
-            <td>
-              <button class="btn btn-outline btn-sm" onclick="viewItemBatches('${it.id}')">الدفعات (${db.batches.filter(b=>b.itemId===it.id && b.remQty>0).length})</button>
-              <button class="btn btn-outline btn-sm" onclick="changeItemSellPrice('${it.id}')">تعديل سعر البيع</button>
-              ${setupOpen ? `<button class="btn btn-warning btn-sm" onclick="editItemNameInSetup('${it.id}')">تعديل الاسم</button>` : ''}
-              <button class="btn btn-primary btn-sm" onclick="quickPrintItem('${it.id}')">طباعة QR</button>
-            </td>
-          </tr>
-        `;
-      });
+    const totalFiltered = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+    if (currentInvPage > totalPages) currentInvPage = totalPages;
+    if (currentInvPage < 1) currentInvPage = 1;
+
+    const start = (currentInvPage - 1) * pageSize;
+    const pageItems = filtered.slice(start, start + pageSize);
+
+    // Precompute active batch counts in one pass for O(N) performance
+    const activeBatchCounts = {};
+    for (let i = 0; i < db.batches.length; i++) {
+      const b = db.batches[i];
+      if (b.remQty > 0) {
+        activeBatchCounts[b.itemId] = (activeBatchCounts[b.itemId] || 0) + 1;
+      }
+    }
+
+    const rows = [];
+    for (let i = 0; i < pageItems.length; i++) {
+      const it = pageItems[i];
+      const stock = getItemStock(it.id);
+      const val = getItemCostValue(it.id);
+      let status = '<span class="badge-ok">متوفر</span>';
+      if (stock === 0) status = '<span class="badge-out">نفد</span>';
+      else if (stock <= it.minAlert) status = '<span class="badge-low">قرب النفاد</span>';
+
+      const bCount = activeBatchCounts[it.id] || 0;
+      rows.push(`
+        <tr>
+          <td><strong>${it.id}</strong></td>
+          <td>${it.name}</td>
+          <td>${it.brand}</td>
+          <td><strong>${stock}</strong></td>
+          <td>
+            <div>مبدئي: <strong>${fmt(it.sellPrice)} ج</strong></div>
+            <small style="color:#0f766e; font-weight:700;">نهائي: ${fmt(getItemFinalPrice(it))} ج</small>
+          </td>
+          <td>${fmtSecret(val)}</td>
+          <td>${status}</td>
+          <td>
+            <button class="btn btn-outline btn-sm" onclick="viewItemBatches('${it.id}')">الدفعات (${bCount})</button>
+            <button class="btn btn-outline btn-sm" onclick="changeItemSellPrice('${it.id}')">تعديل سعر البيع</button>
+            ${setupOpen ? `<button class="btn btn-warning btn-sm" onclick="editItemNameInSetup('${it.id}')">تعديل الاسم</button>` : ''}
+            <button class="btn btn-primary btn-sm" onclick="quickPrintItem('${it.id}')">طباعة QR</button>
+          </td>
+        </tr>
+      `);
+    }
+    tbody.innerHTML = rows.join('');
+    renderInventoryPagination(totalFiltered, db.items.length, totalPages, pageSize);
   }
 
   function editItemNameInSetup(itemId) {
@@ -3385,26 +3570,43 @@
     );
     const rem = c.totalBought - c.totalPaid;
     const openDebt = Number(c.openingDebt || 0);
-    const totalReturnsCredit = custRets
-      .filter(r => !r.method || r.method === 'credit')
-      .reduce((sum, r) => sum + (Number(r.value) || 0), 0);
     const totalReturnsAll = custRets.reduce((sum, r) => sum + (Number(r.value) || 0), 0);
 
-    let tableHtml = `<table><thead><tr><th>رقم الفاتورة / البيان</th><th>التاريخ</th><th>الصافي / القيمة</th><th>المدفوع</th><th>الآجل / الأثر</th><th>الحالة</th></tr></thead><tbody>`;
+    let tableHtml = `<table><thead><tr><th>رقم الفاتورة / البيان</th><th>التاريخ</th><th>الأصناف المسحوبة (النوع / الماركة / العدد)</th><th>الصافي / القيمة</th><th>المدفوع</th><th>الآجل / الأثر</th><th>الحالة</th></tr></thead><tbody>`;
     if (openDebt > 0) {
-      tableHtml += `<tr style="background:#fffbeb;"><td><strong>رصيد بداية (آجل سابق)</strong></td><td>-</td><td>${fmt(openDebt)} ج</td><td>0.00 ج</td><td>${fmt(openDebt)} ج</td><td>رصيد افتتاحي</td></tr>`;
+      tableHtml += `<tr style="background:#fffbeb;"><td><strong>رصيد بداية (آجل سابق)</strong></td><td>-</td><td>رصيد آجل سابق من قبل النظام</td><td>${fmt(openDebt)} ج</td><td>0.00 ج</td><td>${fmt(openDebt)} ج</td><td>رصيد افتتاحي</td></tr>`;
     }
     invs.forEach(s => {
       const paid = s.payments.cash + s.payments.vfcash + s.payments.instapay;
-      tableHtml += `<tr><td>${s.id}</td><td>${s.date}</td><td>${fmt(s.netTotal)} ج</td><td>${fmt(paid)} ج</td><td>${fmt(s.payments.credit)} ج</td><td>${s.voided ? 'ملغاة' : 'معتمدة'}</td></tr>`;
+      const linesHtml = (s.lines || []).map(l => {
+        const it = db.items.find(i => i.id === l.itemId);
+        const itemName = it ? it.name : (l.itemName || l.itemId);
+        const itemBrand = it && it.brand ? it.brand : '-';
+        const qty = Number(l.qty) || 0;
+        return `<div style="padding:2px 0; border-bottom:1px dashed #e2e8f0;">
+          <strong>${itemName}</strong> | الماركة: <span style="color:#1e40af; font-weight:600;">${itemBrand}</span> | العدد: <strong>${qty}</strong>
+        </div>`;
+      }).join('') || '-';
+      tableHtml += `<tr>
+        <td><strong>${s.id}</strong></td>
+        <td>${s.date}</td>
+        <td style="font-size:12px; line-height:1.45;">${linesHtml}</td>
+        <td>${fmt(s.netTotal)} ج</td>
+        <td>${fmt(paid)} ج</td>
+        <td>${fmt(s.payments.credit)} ج</td>
+        <td>${s.voided ? 'ملغاة' : 'معتمدة'}</td>
+      </tr>`;
     });
     custRets.forEach((r, idx) => {
       const retCode = r.id || ('RET-' + (idx + 1));
       const isCredit = !r.method || r.method === 'credit';
       const impactText = isCredit ? `-${fmt(r.value)} ج (خصم من الآجل)` : `رد ${methodLabel(r.method)}`;
+      const retItem = db.items.find(i => i.id === r.itemId);
+      const retBrand = retItem && retItem.brand ? retItem.brand : '-';
       tableHtml += `<tr style="background:#fef2f2; color:#991b1b;">
-        <td><strong>${retCode} — مرتجع عميل</strong><br><small>${r.itemName} (×${r.qty})</small></td>
+        <td><strong>${retCode} — مرتجع عميل</strong></td>
         <td>${r.date}</td>
+        <td style="font-size:12px;"><strong>${r.itemName}</strong> | الماركة: <strong>${retBrand}</strong> | العدد المرتجع: <strong>${r.qty}</strong></td>
         <td><strong>-${fmt(r.value)} ج</strong></td>
         <td>${isCredit ? '0.00 ج' : fmt(r.value) + ' ج'}</td>
         <td><strong>${impactText}</strong></td>
@@ -3412,7 +3614,7 @@
       </tr>`;
     });
     if (!invs.length && !custRets.length && openDebt <= 0) {
-      tableHtml += `<tr><td colspan="6" style="text-align:center;color:var(--muted);">لا توجد فواتير أو مرتجعات مسجلة لهذا العميل بعد.</td></tr>`;
+      tableHtml += `<tr><td colspan="7" style="text-align:center;color:var(--muted);">لا توجد فواتير أو مرتجعات مسجلة لهذا العميل بعد.</td></tr>`;
     }
     tableHtml += `</tbody></table>`;
 
@@ -4742,7 +4944,8 @@
       hiddenId: 'batch-add-item',
       menuId: 'batch-add-item-menu',
       getItems: getItemSearchCandidates,
-      autoSelectExact: true
+      autoSelectExact: true,
+      onChange: (val) => onBatchAddItemSelected(val)
     });
 
     setupComboPicker({
@@ -4799,6 +5002,8 @@
     if (activeHidden) activeHidden.value = activeSupplierId;
 
     Object.values(comboConfigs).forEach(cfg => syncComboTextFromHidden(cfg));
+    const currentBatchItemId = document.getElementById('batch-add-item')?.value || '';
+    if (currentBatchItemId) onBatchAddItemSelected(currentBatchItemId);
     updateActiveSupplierBanner();
 
     const dl = document.getElementById('customers-datalist');
@@ -4862,6 +5067,7 @@
     if (hiddenEl) hiddenEl.value = itemId;
     const cfg = comboConfigs['batch-add-item-search'];
     if (cfg) syncComboTextFromHidden(cfg);
+    onBatchAddItemSelected(itemId);
     document.getElementById('batch-add-qty')?.focus();
   }
 
@@ -5088,7 +5294,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v35.html';
+    return 'maarad-el-batal-v39.html';
   }
 
   function downloadWin7Shortcut() {
