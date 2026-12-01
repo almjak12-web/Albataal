@@ -625,12 +625,42 @@
       </div>
 
       <div class="card" style="margin-top:20px;">
-        <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span> سجل فواتير المبيعات (إلغاء بحركة عكسية فقط)</h3>
-        <div class="table-wrap">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <h3 style="margin:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span> سجل فواتير المبيعات (بحث بالفترة — مغلق افتراضياً لتسريع الصفحة)</h3>
+          <span id="sales-history-count-badge" style="font-size:12px; color:var(--muted);"></span>
+        </div>
+
+        <div class="form-row" style="margin-bottom:10px; align-items:flex-end;">
+          <div class="form-group" style="max-width:165px;">
+            <label>من تاريخ</label>
+            <input type="date" id="sales-filter-from" onchange="onSalesHistoryFilterChange()" />
+          </div>
+          <div class="form-group" style="max-width:165px;">
+            <label>إلى تاريخ</label>
+            <input type="date" id="sales-filter-to" onchange="onSalesHistoryFilterChange()" />
+          </div>
+          <div class="form-group" style="flex:2; min-width:180px;">
+            <label>رقم فاتورة أو اسم عميل (اختياري)</label>
+            <input type="text" id="sales-filter-query" placeholder="مثال: INV-1005 أو اسم العميل..." oninput="onSalesHistoryFilterChange()" />
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="setSalesHistoryPreset('today')">اليوم</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="setSalesHistoryPreset('month')">هذا الشهر</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="setSalesHistoryPreset('all')">عرض الكل</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="clearSalesHistoryFilter()">إخفاء السجل</button>
+          </div>
+        </div>
+
+        <div id="sales-history-collapsed-hint" class="alert alert-info" style="margin-bottom:0;">
+          سجل الفواتير مغلق افتراضياً لتخفيف الصفحة. اختر <strong>من تاريخ / إلى تاريخ</strong> أو اضغط <strong>اليوم</strong> أو <strong>هذا الشهر</strong> لعرض الفواتير المطلوبة.
+        </div>
+
+        <div id="sales-history-table-wrap" class="table-wrap" style="display:none; margin-top:10px;">
           <table>
             <thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>العميل</th><th>الصافي</th><th>التكلفة</th><th>الربح</th><th>التحصيل</th><th>الحالة</th><th>إجراءات</th></tr></thead>
             <tbody id="sales-history-body"></tbody>
           </table>
+          <div id="sales-history-pagination-bar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:10px; padding-top:8px; border-top:1px solid var(--border);"></div>
         </div>
       </div>
     </section>
@@ -1026,8 +1056,18 @@
 
       <div class="card" style="margin-bottom:20px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-          <h3 style="margin:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg></span> قائمة الأصناف الجديدة المطلوبة للتوفير (تذكير)</h3>
-          <span id="wanted-count-label" style="font-size:12px; color:var(--muted);"></span>
+          <div>
+            <h3 style="margin:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg></span> قائمة الأصناف الجديدة المطلوبة للتوفير (تذكير)</h3>
+            <span id="wanted-count-label" style="font-size:12px; color:var(--muted);"></span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input type="text" id="wanted-filter" placeholder="بحث في الطلبات..." oninput="onWantedFilterInput()" style="width:210px;" />
+            <select id="wanted-page-size" onchange="onWantedPageSizeChange()">
+              <option value="25" selected>25 / صفحة</option>
+              <option value="50">50 / صفحة</option>
+              <option value="100">100 / صفحة</option>
+            </select>
+          </div>
         </div>
         <div class="table-wrap">
           <table>
@@ -1044,12 +1084,23 @@
             <tbody id="wanted-items-body"></tbody>
           </table>
         </div>
+        <div id="wanted-pagination-bar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:10px; padding-top:8px; border-top:1px solid var(--border);"></div>
       </div>
 
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-          <h3 style="margin:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span> تنبيهات نواقص المخزون الحالي (تلقائي)</h3>
-          <span id="stock-shortages-count-label" style="font-size:12px; color:var(--muted);"></span>
+          <div>
+            <h3 style="margin:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span> تنبيهات نواقص المخزون الحالي (تلقائي)</h3>
+            <span id="stock-shortages-count-label" style="font-size:12px; color:var(--muted);"></span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input type="text" id="shortages-stock-filter" placeholder="بحث في النواقص بالاسم أو الماركة أو الكود..." oninput="onStockShortagesFilterInput()" style="width:250px;" />
+            <select id="shortages-stock-page-size" onchange="onStockShortagesPageSizeChange()">
+              <option value="25" selected>25 / صفحة</option>
+              <option value="50">50 / صفحة</option>
+              <option value="100">100 / صفحة</option>
+            </select>
+          </div>
         </div>
         <div class="table-wrap">
           <table>
@@ -1067,6 +1118,7 @@
             <tbody id="shortages-stock-body"></tbody>
           </table>
         </div>
+        <div id="shortages-stock-pagination-bar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:10px; padding-top:8px; border-top:1px solid var(--border);"></div>
       </div>
     </section>
 
@@ -1108,16 +1160,47 @@
     <!-- 12. STOCKTAKE -->
     <section id="sec-stocktake" class="section">
       <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-          <h3 style="margin:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg></span> الجرد الفعلي ومطابقة المخزون</h3>
-          <button class="btn btn-primary" onclick="applyStocktake()">اعتماد فروق الجرد وتسويتها</button>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <h3 style="margin:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg></span> الجرد الفعلي ومطابقة المخزون</h3>
+            <small id="stocktake-summary-bar" style="color:var(--muted); display:block; margin-top:4px;"></small>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="resetStocktakeDraft()">تصفير مسودة الجرد</button>
+            <button type="button" class="btn btn-primary" onclick="applyStocktake()">اعتماد فروق الجرد وتسويتها</button>
+          </div>
         </div>
+
+        <div class="form-row" style="margin-bottom:12px;">
+          <div class="form-group" style="flex:2;">
+            <label>بحث شامل أو مسح باركود / QR للجرد السريع</label>
+            <input type="text" id="st-filter" placeholder="ابحث بالاسم أو الماركة أو الكود، أو امسح الباركود..." oninput="onStocktakeFilterInput()" onkeydown="handleStocktakeSearchKey(event)" />
+          </div>
+          <div class="form-group" style="max-width:190px;">
+            <label>عرض الأصناف</label>
+            <select id="st-view-mode" onchange="onStocktakeFilterInput()">
+              <option value="all" selected>كل الأصناف</option>
+              <option value="diffs">التي بها فروق فقط</option>
+              <option value="counted">التي تم جردها يدوياً</option>
+            </select>
+          </div>
+          <div class="form-group" style="max-width:160px;">
+            <label>عدد الصفوف / صفحة</label>
+            <select id="st-page-size" onchange="onStocktakePageSizeChange()">
+              <option value="25" selected>25 صنف / صفحة</option>
+              <option value="50">50 صنف / صفحة</option>
+              <option value="100">100 صنف / صفحة</option>
+            </select>
+          </div>
+        </div>
+
         <div class="table-wrap">
           <table>
             <thead><tr><th>الكود</th><th>الصنف</th><th>الماركة</th><th>الرصيد الدفتري</th><th>العدد الفعلي</th><th>الفرق (عجز/زيادة)</th></tr></thead>
             <tbody id="stocktake-body"></tbody>
           </table>
         </div>
+        <div id="stocktake-pagination-bar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:12px; padding-top:10px; border-top:1px solid var(--border);"></div>
       </div>
     </section>
 
@@ -1463,7 +1546,7 @@
     clearTimeout(cloudPushTimer);
     cloudPushTimer = setTimeout(() => {
       pushToFirebaseCloud();
-    }, 500);
+    }, 1500);
   }
 
   async function pullFromFirebaseCloud(force = false, showNotify = false) {
@@ -2058,7 +2141,7 @@
     if (document.getElementById('inv-final-price')) document.getElementById('inv-final-price').value = '';
     document.getElementById('inv-qty').value = '';
     saveDB();
-    refreshAll();
+    refreshAfterInventoryChange();
   }
 
   function getLatestBatchUnitCost(itemId) {
@@ -2152,7 +2235,7 @@
     document.getElementById('batch-add-sell').value = '';
     if (document.getElementById('batch-add-final-sell')) document.getElementById('batch-add-final-sell').value = '';
     saveDB();
-    refreshAll();
+    refreshAfterInventoryChange();
     alert(`تمت إضافة ${qty} قطعة من (${item.name}) للمخزون${sup ? ' وتسجيلها على المورد: ' + sup.name : ''}.`);
   }
 
@@ -2239,11 +2322,16 @@
     const start = (currentInvPage - 1) * pageSize;
     const pageItems = filtered.slice(start, start + pageSize);
 
-    // Precompute active batch counts in one pass for O(N) performance
-    const activeBatchCounts = {};
+    // Precompute stock, cost value, and active batch counts in a single O(batches) pass
+    const activeBatchCounts = Object.create(null);
+    const stockMap = Object.create(null);
+    const costValMap = Object.create(null);
     for (let i = 0; i < db.batches.length; i++) {
       const b = db.batches[i];
-      if (b.remQty > 0) {
+      const rem = Number(b.remQty) || 0;
+      stockMap[b.itemId] = (stockMap[b.itemId] || 0) + rem;
+      costValMap[b.itemId] = (costValMap[b.itemId] || 0) + (rem * (Number(b.unitCost) || 0));
+      if (rem > 0) {
         activeBatchCounts[b.itemId] = (activeBatchCounts[b.itemId] || 0) + 1;
       }
     }
@@ -2251,8 +2339,8 @@
     const rows = [];
     for (let i = 0; i < pageItems.length; i++) {
       const it = pageItems[i];
-      const stock = getItemStock(it.id);
-      const val = getItemCostValue(it.id);
+      const stock = stockMap[it.id] || 0;
+      const val = costValMap[it.id] || 0;
       let status = '<span class="badge-ok">متوفر</span>';
       if (stock === 0) status = '<span class="badge-out">نفد</span>';
       else if (stock <= it.minAlert) status = '<span class="badge-low">قرب النفاد</span>';
@@ -2320,9 +2408,10 @@
   function viewItemBatches(itemId) {
     const item = db.items.find(i => i.id === itemId);
     const batches = db.batches.filter(b => b.itemId === itemId);
-    let html = `<p><strong>الصنف:</strong> ${item.name} (${item.brand}) — <strong>سعر البيع الموحد:</strong> ${fmt(item.sellPrice)} ج</p>
-      <p style="font-size:12px; color:var(--muted);">يمكنك زيادة أو إنقاص كمية الدفعة بما لا يقل عن الكمية المستهلكة/المباعة منها حفاظاً على دقة FIFO.</p>
-      <table><thead><tr><th>رقم الدفعة</th><th>التاريخ</th><th>المصدر</th><th>الكمية الأصلية</th><th>المتبقي</th><th>تكلفة القطعة</th><th>قيمة المتبقي</th><th>تعديل</th></tr></thead><tbody>`;
+    const setupOpen = isSetupModeOpen();
+    let html = `<p><strong>الصنف:</strong> ${item.name} (${item.brand}) — <strong>السعر المبدئي:</strong> ${fmt(item.sellPrice)} ج | <strong>السعر النهائي:</strong> ${fmt(getItemFinalPrice(item))} ج</p>
+      <p style="font-size:12px; color:var(--muted);">يمكنك تعديل كمية الدفعة بما لا يقل عن المستهلك منها${setupOpen ? '، وتعديل سعر تكلفة القطعة متاح الآن لأن وضع التأسيس مفتوح.' : '، وتعديل سعر التكلفة مقفول ويُفتح فقط من «فتح وضع التأسيس بالرقم السري».'}</p>
+      <table><thead><tr><th>رقم الدفعة</th><th>التاريخ</th><th>المصدر</th><th>الكمية الأصلية</th><th>المتبقي</th><th>تكلفة القطعة</th><th>قيمة المتبقي</th><th>إجراءات</th></tr></thead><tbody>`;
     batches.forEach(b => {
       html += `<tr>
         <td>${b.id}</td>
@@ -2332,11 +2421,101 @@
         <td><strong>${b.remQty}</strong></td>
         <td>${fmt(b.unitCost)} ج</td>
         <td>${fmt(b.remQty * b.unitCost)} ج</td>
-        <td><button class="btn btn-outline btn-sm" onclick="adjustBatchQuantity('${b.id}')">تعديل الكمية</button></td>
+        <td style="white-space:nowrap;">
+          <button class="btn btn-outline btn-sm" onclick="adjustBatchQuantity('${b.id}')">تعديل الكمية</button>
+          ${setupOpen ? `<button class="btn btn-warning btn-sm" onclick="adjustBatchCostInSetup('${b.id}')">تعديل التكلفة</button>` : ''}
+        </td>
       </tr>`;
     });
     html += `</tbody></table>`;
     openModal('تفاصيل دفعات الشراء (FIFO)', html);
+  }
+
+  function adjustBatchCostInSetup(batchId) {
+    if (!isSetupModeOpen()) {
+      alert('تعديل سعر التكلفة متاح فقط أثناء فتح وضع التأسيس بالرقم السري.');
+      return;
+    }
+    const b = db.batches.find(x => x.id === batchId);
+    if (!b) return;
+    const item = db.items.find(i => i.id === b.itemId);
+    const oldCost = Number(b.unitCost) || 0;
+    const inputStr = prompt(
+      `تعديل سعر تكلفة القطعة في الدفعة (${b.id}) للصنف (${item ? item.name : b.itemId}) — متاح في وضع التأسيس فقط:
+التكلفة الحالية للقطعة: ${fmt(oldCost)} ج
+الكمية الأصلية: ${b.origQty} | المتبقي: ${b.remQty}
+أدخل سعر التكلفة الصحيح للقطعة:`,
+      oldCost
+    );
+    if (inputStr === null) return;
+    const newCost = parseFloat(inputStr);
+    if (isNaN(newCost) || newCost < 0) {
+      alert('يرجى إدخال سعر تكلفة صحيح أكبر من أو يساوي صفر.');
+      return;
+    }
+    if (Math.abs(newCost - oldCost) < 0.0001) return;
+
+    const origQty = Number(b.origQty) || 0;
+    const remQty = Number(b.remQty) || 0;
+    const consumedQty = Math.max(0, origQty - remQty);
+
+    b.unitCost = newCost;
+    b.source = `${b.source} [تكلفة معدّلة ${todayStr()}]`;
+
+    // Sync linked supplier purchase total & remaining balance if batch came from a supplier
+    if (b.supplierId && origQty > 0) {
+      const sup = db.suppliers.find(s => s.id === b.supplierId);
+      const diffOrigVal = (newCost - oldCost) * origQty;
+      if (sup) {
+        const nextPurchased = (Number(sup.totalPurchased) || 0) + diffOrigVal;
+        if (nextPurchased < (Number(sup.totalPaid) || 0) - 0.01) {
+          alert('تنبيه: تقليل التكلفة سيؤدي لنزول إجمالي المشتريات عن المبلغ المسدد بالفعل للمورد.');
+          b.unitCost = oldCost;
+          return;
+        }
+        sup.totalPurchased = Math.max(0, nextPurchased);
+        const linkedPur = db.purchases.find(p => p.batchId === b.id);
+        if (linkedPur) {
+          linkedPur.unitCost = newCost;
+          linkedPur.total = origQty * newCost;
+          linkedPur.rem = Math.max(0, linkedPur.total - (Number(linkedPur.paid) || 0));
+        }
+      }
+    }
+
+    // Update historical sales COGS and profit if any sale lines allocated from this batch
+    if (consumedQty > 0) {
+      db.sales.forEach(sale => {
+        let saleChanged = false;
+        (sale.lines || []).forEach(line => {
+          if (!Array.isArray(line.allocations)) return;
+          let lineExtraCogs = 0;
+          line.allocations.forEach(alloc => {
+            if (alloc.batchId === b.id) {
+              const prevUnit = Number(alloc.unitCost) || oldCost;
+              const deltaUnit = newCost - prevUnit;
+              if (Math.abs(deltaUnit) > 0.0001) {
+                alloc.unitCost = newCost;
+                lineExtraCogs += (Number(alloc.qty) || 0) * deltaUnit;
+                saleChanged = true;
+              }
+            }
+          });
+          if (lineExtraCogs !== 0) {
+            line.cogs = (Number(line.cogs) || 0) + lineExtraCogs;
+          }
+        });
+        if (saleChanged) {
+          sale.cogs = (sale.lines || []).reduce((sum, l) => sum + (Number(l.cogs) || 0), 0);
+          sale.profit = (Number(sale.netTotal) || 0) - sale.cogs;
+        }
+      });
+    }
+
+    saveDB();
+    refreshAll();
+    viewItemBatches(b.itemId);
+    alert(`تم تعديل تكلفة القطعة للدفعة ${b.id} من (${fmt(oldCost)} ج) إلى (${fmt(newCost)} ج) وتحديث الحسابات المرتبطة.`);
   }
 
   function adjustBatchQuantity(batchId) {
@@ -3111,40 +3290,165 @@
     alert(`تم اعتماد تعديل الفاتورة ${invId} وتحديث المخزون والحسابات.`);
   }
 
+  let salesHistoryUnlocked = false;
+  let currentSalesHistoryPage = 1;
+  const SALES_HISTORY_PAGE_SIZE = 25;
+
+  function onSalesHistoryFilterChange() {
+    const fromVal = (document.getElementById('sales-filter-from')?.value || '').trim();
+    const toVal = (document.getElementById('sales-filter-to')?.value || '').trim();
+    const qVal = (document.getElementById('sales-filter-query')?.value || '').trim();
+    salesHistoryUnlocked = !!(fromVal || toVal || qVal);
+    currentSalesHistoryPage = 1;
+    renderSalesHistory();
+  }
+
+  function setSalesHistoryPreset(preset) {
+    const fromEl = document.getElementById('sales-filter-from');
+    const toEl = document.getElementById('sales-filter-to');
+    const qEl = document.getElementById('sales-filter-query');
+    const today = todayStr();
+    if (preset === 'today') {
+      if (fromEl) fromEl.value = today;
+      if (toEl) toEl.value = today;
+      if (qEl) qEl.value = '';
+      salesHistoryUnlocked = true;
+    } else if (preset === 'month') {
+      const mStart = monthStr() + '-01';
+      if (fromEl) fromEl.value = mStart;
+      if (toEl) toEl.value = today;
+      if (qEl) qEl.value = '';
+      salesHistoryUnlocked = true;
+    } else if (preset === 'all') {
+      if (fromEl) fromEl.value = '';
+      if (toEl) toEl.value = '';
+      if (qEl) qEl.value = '';
+      salesHistoryUnlocked = true;
+    }
+    currentSalesHistoryPage = 1;
+    renderSalesHistory();
+  }
+
+  function clearSalesHistoryFilter() {
+    const fromEl = document.getElementById('sales-filter-from');
+    const toEl = document.getElementById('sales-filter-to');
+    const qEl = document.getElementById('sales-filter-query');
+    if (fromEl) fromEl.value = '';
+    if (toEl) toEl.value = '';
+    if (qEl) qEl.value = '';
+    salesHistoryUnlocked = false;
+    currentSalesHistoryPage = 1;
+    renderSalesHistory();
+  }
+
+  function goToSalesHistoryPage(pageNum) {
+    currentSalesHistoryPage = Math.max(1, parseInt(pageNum, 10) || 1);
+    renderSalesHistory();
+  }
+
   function renderSalesHistory() {
     const tbody = document.getElementById('sales-history-body');
-    tbody.innerHTML = '';
-    db.sales.forEach(s => {
-      const p = s.payments;
-      const paySummary = [
-        p.cash > 0 ? `كاش: ${p.cash}` : '',
-        p.vfcash > 0 ? `VF: ${p.vfcash}` : '',
-        p.instapay > 0 ? `Insta: ${p.instapay}` : '',
-        p.credit > 0 ? `آجل: ${p.credit}` : ''
-      ].filter(Boolean).join(' | ');
+    const wrap = document.getElementById('sales-history-table-wrap');
+    const hint = document.getElementById('sales-history-collapsed-hint');
+    const badge = document.getElementById('sales-history-count-badge');
+    const pagBar = document.getElementById('sales-history-pagination-bar');
+    if (!tbody || !wrap || !hint) return;
 
-      tbody.innerHTML += `
-        <tr>
-          <td><strong>${s.id}</strong></td>
-          <td>${s.date}</td>
-          <td>${s.customerName}</td>
-          <td>${fmt(s.netTotal)} ج</td>
-          <td>${fmtSecret(s.cogs)}</td>
-          <td style="color:var(--success); font-weight:700;">${fmtSecret(s.profit)}</td>
-          <td><small>${paySummary}</small></td>
-          <td>${
-            s.voided
-              ? '<span class="badge-void">ملغاة عكسياً</span>'
-              : (`<span class="badge-ok">معتمدة</span>` + (s.editedCount ? ` <span class="badge-low" title="${s.lastEditedAt || ''}">معدّلة (${s.editedCount})</span>` : ''))
-          }</td>
-          <td>
-            <button class="btn btn-outline btn-sm" onclick="viewSaleDetails('${s.id}')">عرض</button>
-            ${!s.voided ? `<button class="btn btn-primary btn-sm" onclick="openEditSaleModal('${s.id}')">تعديل</button>` : ''}
-            ${!s.voided ? `<button class="btn btn-danger btn-sm" onclick="voidSaleInvoice('${s.id}')">إلغاء عكسي</button>` : ''}
-          </td>
-        </tr>
-      `;
+    const fromVal = (document.getElementById('sales-filter-from')?.value || '').trim();
+    const toVal = (document.getElementById('sales-filter-to')?.value || '').trim();
+    const qVal = (document.getElementById('sales-filter-query')?.value || '').trim().toLowerCase();
+
+    if (badge) {
+      badge.textContent = `إجمالي الفواتير المسجلة: ${db.sales.length}`;
+    }
+
+    if (!salesHistoryUnlocked && !fromVal && !toVal && !qVal) {
+      wrap.style.display = 'none';
+      hint.style.display = 'block';
+      tbody.innerHTML = '';
+      return;
+    }
+
+    hint.style.display = 'none';
+    wrap.style.display = 'block';
+
+    const filtered = db.sales.filter(s => {
+      const d = s.date || '';
+      if (fromVal && d < fromVal) return false;
+      if (toVal && d > toVal) return false;
+      if (qVal) {
+        const matchId = (s.id || '').toLowerCase().includes(qVal);
+        const matchCust = (s.customerName || '').toLowerCase().includes(qVal);
+        if (!matchId && !matchCust) return false;
+      }
+      return true;
     });
+
+    const totalFiltered = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalFiltered / SALES_HISTORY_PAGE_SIZE));
+    if (currentSalesHistoryPage > totalPages) currentSalesHistoryPage = totalPages;
+    if (currentSalesHistoryPage < 1) currentSalesHistoryPage = 1;
+
+    const start = (currentSalesHistoryPage - 1) * SALES_HISTORY_PAGE_SIZE;
+    const pageSales = filtered.slice(start, start + SALES_HISTORY_PAGE_SIZE);
+
+    if (!pageSales.length) {
+      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:var(--muted);">لا توجد فواتير مطابقة للفترة أو البحث المحدد.</td></tr>`;
+    } else {
+      const rows = [];
+      for (let i = 0; i < pageSales.length; i++) {
+        const s = pageSales[i];
+        const p = s.payments || {};
+        const paySummary = [
+          p.cash > 0 ? `كاش: ${p.cash}` : '',
+          p.vfcash > 0 ? `VF: ${p.vfcash}` : '',
+          p.instapay > 0 ? `Insta: ${p.instapay}` : '',
+          p.credit > 0 ? `آجل: ${p.credit}` : ''
+        ].filter(Boolean).join(' | ');
+
+        rows.push(`
+          <tr>
+            <td><strong>${s.id}</strong></td>
+            <td>${s.date}</td>
+            <td>${s.customerName}</td>
+            <td>${fmt(s.netTotal)} ج</td>
+            <td>${fmtSecret(s.cogs)}</td>
+            <td style="color:var(--success); font-weight:700;">${fmtSecret(s.profit)}</td>
+            <td><small>${paySummary}</small></td>
+            <td>${
+              s.voided
+                ? '<span class="badge-void">ملغاة عكسياً</span>'
+                : (`<span class="badge-ok">معتمدة</span>` + (s.editedCount ? ` <span class="badge-low" title="${s.lastEditedAt || ''}">معدّلة (${s.editedCount})</span>` : ''))
+            }</td>
+            <td>
+              <button class="btn btn-outline btn-sm" onclick="viewSaleDetails('${s.id}')">عرض</button>
+              ${!s.voided ? `<button class="btn btn-primary btn-sm" onclick="openEditSaleModal('${s.id}')">تعديل</button>` : ''}
+              ${!s.voided ? `<button class="btn btn-danger btn-sm" onclick="voidSaleInvoice('${s.id}')">إلغاء عكسي</button>` : ''}
+            </td>
+          </tr>
+        `);
+      }
+      tbody.innerHTML = rows.join('');
+    }
+
+    if (pagBar) {
+      if (totalFiltered === 0) {
+        pagBar.innerHTML = '';
+      } else {
+        const startIdx = start + 1;
+        const endIdx = Math.min(totalFiltered, start + SALES_HISTORY_PAGE_SIZE);
+        let btns = '';
+        if (totalPages > 1) {
+          btns += `<button type="button" class="btn btn-outline btn-sm" ${currentSalesHistoryPage <= 1 ? 'disabled style="opacity:0.5;"' : `onclick="goToSalesHistoryPage(${currentSalesHistoryPage - 1})"`}>السابق</button>`;
+          btns += `<span style="font-size:12px; padding:0 6px;">صفحة <strong>${currentSalesHistoryPage}</strong> من <strong>${totalPages}</strong></span>`;
+          btns += `<button type="button" class="btn btn-outline btn-sm" ${currentSalesHistoryPage >= totalPages ? 'disabled style="opacity:0.5;"' : `onclick="goToSalesHistoryPage(${currentSalesHistoryPage + 1})"`}>التالي</button>`;
+        }
+        pagBar.innerHTML = `
+          <div style="font-size:12px; color:var(--muted);">عرض <strong>${startIdx}</strong> إلى <strong>${endIdx}</strong> من <strong>${totalFiltered}</strong> فاتورة</div>
+          <div style="display:flex; gap:6px; align-items:center;">${btns}</div>
+        `;
+      }
+    }
   }
 
   function viewSaleDetails(invId) {
@@ -3538,6 +3842,59 @@
     }
   }
 
+  function editCustomer(custId) {
+    const c = db.customers.find(x => x.id === custId);
+    if (!c) return;
+    const newNameRaw = prompt(`تعديل اسم العميل (${c.id}):
+الاسم الحالي: ${c.name}`, c.name);
+    if (newNameRaw === null) return;
+    const newName = newNameRaw.trim();
+    if (!newName) {
+      alert('لا يمكن ترك اسم العميل فارغاً.');
+      return;
+    }
+    const newPhoneRaw = prompt(`تعديل رقم هاتف العميل (${newName}):`, c.phone || '');
+    if (newPhoneRaw === null) return;
+    const newPhone = newPhoneRaw.trim();
+
+    const oldName = c.name;
+    c.name = newName;
+    c.phone = newPhone;
+
+    // Update customer name in linked sales & returns records for statement consistency
+    if (oldName !== newName) {
+      db.sales.forEach(s => {
+        if (s.customerId === c.id) s.customerName = newName;
+      });
+      (db.returns || []).forEach(r => {
+        if (r.customerId === c.id) r.party = newName;
+      });
+    }
+
+    saveDB();
+    refreshAll();
+    alert(`تم تحديث بيانات العميل إلى: ${newName}`);
+  }
+
+  function deleteCustomer(custId) {
+    const c = db.customers.find(x => x.id === custId);
+    if (!c) return;
+    const rem = (Number(c.totalBought) || 0) - (Number(c.totalPaid) || 0);
+    const hasLinkedSales = db.sales.some(s => s.customerId === c.id && !s.voided);
+    if (Math.abs(rem) > 0.01) {
+      alert(`لا يمكن حذف العميل (${c.name}) لوجود رصيد مديونية متبقٍ عليه بقيمة (${fmt(rem)} ج). يرجى تصفية الرصيد أولاً.`);
+      return;
+    }
+    if (hasLinkedSales) {
+      alert(`لا يمكن حذف العميل (${c.name}) لوجود فواتير مبيعات معتمدة مرتبطة بحسابه. يمكنك تعديل اسمه أو بياناته بدلاً من الحذف.`);
+      return;
+    }
+    if (!confirm(`هل أنت متأكد من حذف العميل (${c.name}) نهائياً؟`)) return;
+    db.customers = db.customers.filter(x => x.id !== custId);
+    saveDB();
+    refreshAll();
+  }
+
   function renderCustomers() {
     const tbody = document.getElementById('customers-body');
     tbody.innerHTML = '';
@@ -3552,10 +3909,12 @@
           <td>${fmt(c.totalBought)} ج</td>
           <td>${fmt(c.totalPaid)} ج</td>
           <td style="color:${rem > 0 ? 'var(--danger)' : 'var(--success)'}; font-weight:700;">${fmt(rem)} ج</td>
-          <td>
+          <td style="white-space:nowrap;">
             <button class="btn btn-success btn-sm" onclick="payCustomerDebt('${c.id}')">تسجيل سداد</button>
             <button class="btn btn-outline btn-sm" onclick="viewCustomerStatement('${c.id}')">كشف حساب</button>
+            <button class="btn btn-primary btn-sm" onclick="editCustomer('${c.id}')">تعديل</button>
             ${canEditOpening ? `<button class="btn btn-warning btn-sm" onclick="editCustomerManualDebt('${c.id}')">رصيد يدوي</button>` : ''}
+            <button class="btn btn-danger btn-sm" onclick="deleteCustomer('${c.id}')">حذف</button>
           </td>
         </tr>
       `;
@@ -3770,6 +4129,68 @@
     });
   }
 
+  function editSupplier(supId) {
+    const s = db.suppliers.find(x => x.id === supId);
+    if (!s) return;
+    const newNameRaw = prompt(`تعديل اسم المورد (${s.id}):
+الاسم الحالي: ${s.name}`, s.name);
+    if (newNameRaw === null) return;
+    const newName = newNameRaw.trim();
+    if (!newName) {
+      alert('لا يمكن ترك اسم المورد فارغاً.');
+      return;
+    }
+    const newPhoneRaw = prompt(`تعديل رقم هاتف المورد (${newName}):`, s.phone || '');
+    if (newPhoneRaw === null) return;
+    const newPhone = newPhoneRaw.trim();
+
+    const oldName = s.name;
+    s.name = newName;
+    s.phone = newPhone;
+
+    // Sync updated supplier name in purchases, batches, discounts, and returns
+    if (oldName !== newName) {
+      db.purchases.forEach(p => {
+        if (p.supplierId === s.id) p.supplierName = newName;
+      });
+      db.batches.forEach(b => {
+        if (b.supplierId === s.id && typeof b.source === 'string' && b.source.startsWith('مشتريات:')) {
+          b.source = `مشتريات: ${newName}`;
+        }
+      });
+      (db.supplierDiscounts || []).forEach(d => {
+        if (d.supplierId === s.id) d.supplierName = newName;
+      });
+      (db.returns || []).forEach(r => {
+        if (r.supplierId === s.id) r.party = newName;
+      });
+    }
+
+    saveDB();
+    refreshAll();
+    alert(`تم تحديث بيانات المورد إلى: ${newName}`);
+  }
+
+  function deleteSupplier(supId) {
+    const s = db.suppliers.find(x => x.id === supId);
+    if (!s) return;
+    const rem = (Number(s.totalPurchased) || 0) - (Number(s.totalPaid) || 0);
+    const hasPurchases = db.purchases.some(p => p.supplierId === s.id);
+    if (Math.abs(rem) > 0.01) {
+      alert(`لا يمكن حذف المورد (${s.name}) لوجود رصيد مستحق له بقيمة (${fmt(rem)} ج). يرجى تصفية الرصيد أولاً.`);
+      return;
+    }
+    if (hasPurchases) {
+      alert(`لا يمكن حذف المورد (${s.name}) لوجود حركات مشتريات مسجلة على حسابه. يمكنك تعديل اسمه أو بياناته بدلاً من الحذف.`);
+      return;
+    }
+    if (!confirm(`هل أنت متأكد من حذف المورد (${s.name}) نهائياً؟`)) return;
+    if (activeSupplierId === s.id) activeSupplierId = '';
+    db.suppliers = db.suppliers.filter(x => x.id !== supId);
+    saveDB();
+    refreshAll();
+  }
+
   function renderSuppliers() {
     populateSupplierDiscountSelect();
     renderSupplierDiscounts();
@@ -3791,10 +4212,12 @@
           <td style="color:var(--success);font-weight:700;">+${fmtSecret(supDiscTotal)}</td>
           <td>${fmtSecret(s.totalPaid)}</td>
           <td style="color:${rem > 0 ? 'var(--danger)' : 'var(--success)'}; font-weight:700;">${fmtSecret(rem)}</td>
-          <td>
+          <td style="white-space:nowrap;">
             <button class="btn btn-primary btn-sm" onclick="paySupplierDebt('${s.id}')">سداد دفعة</button>
             <button class="btn btn-outline btn-sm" onclick="viewSupplierStatement('${s.id}')">كشف حساب</button>
+            <button class="btn btn-outline btn-sm" style="border-color:#2563eb;color:#1d4ed8;" onclick="editSupplier('${s.id}')">تعديل</button>
             ${canEditOpening ? `<button class="btn btn-warning btn-sm" onclick="editSupplierOpeningDebt('${s.id}')">رصيد بداية</button>` : ''}
+            <button class="btn btn-danger btn-sm" onclick="deleteSupplier('${s.id}')">حذف</button>
           </td>
         </tr>
       `;
@@ -4183,7 +4606,14 @@
 
   function renderDashboard() {
     const st = calcPeriodStats();
-    const invCostVal = db.items.reduce((s, i) => s + getItemCostValue(i.id), 0);
+    const dashStockMap = Object.create(null);
+    let invCostVal = 0;
+    for (let i = 0; i < db.batches.length; i++) {
+      const b = db.batches[i];
+      const rem = Number(b.remQty) || 0;
+      dashStockMap[b.itemId] = (dashStockMap[b.itemId] || 0) + rem;
+      invCostVal += rem * (Number(b.unitCost) || 0);
+    }
     const custDebts = db.customers.reduce((s, c) => s + Math.max(0, c.totalBought - c.totalPaid), 0);
     const supDebts = db.suppliers.reduce((s, x) => s + Math.max(0, x.totalPurchased - x.totalPaid), 0);
 
@@ -4215,10 +4645,15 @@
     `;
 
     const lowBody = document.getElementById('dash-low-stock');
-    lowBody.innerHTML = '';
-    db.items.filter(i => getItemStock(i.id) <= i.minAlert).forEach(i => {
-      lowBody.innerHTML += `<tr><td>${i.id}</td><td><strong>${i.name}</strong></td><td>${i.brand}</td><td style="color:var(--danger); font-weight:700;">${getItemStock(i.id)}</td><td>${i.minAlert}</td></tr>`;
-    });
+    const lowRows = [];
+    for (let idx = 0; idx < db.items.length; idx++) {
+      const i = db.items[idx];
+      const stQty = dashStockMap[i.id] || 0;
+      if (stQty <= i.minAlert) {
+        lowRows.push(`<tr><td>${i.id}</td><td><strong>${i.name}</strong></td><td>${i.brand}</td><td style="color:var(--danger); font-weight:700;">${stQty}</td><td>${i.minAlert}</td></tr>`);
+      }
+    }
+    lowBody.innerHTML = lowRows.join('');
 
     document.getElementById('dash-wallets').innerHTML = `
       <tr><td><span class="ico"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/></svg></span> كاش (الخزنة)</td><td><strong>${fmtSecret(db.wallets.cash)}</strong></td></tr>
@@ -4521,43 +4956,234 @@
     setTimeout(() => window.print(), 120);
   }
 
-  // STOCKTAKE
+  // STOCKTAKE (Paginated + Searchable + Cross-Page Draft Persistence)
+  let currentStocktakePage = 1;
+  let stocktakeDraftMap = Object.create(null); // itemId -> actualQty entered by user across pages
+
+  function onStocktakeFilterInput() {
+    currentStocktakePage = 1;
+    renderStocktake();
+  }
+
+  function onStocktakePageSizeChange() {
+    currentStocktakePage = 1;
+    renderStocktake();
+  }
+
+  function goToStocktakePage(pageNum) {
+    currentStocktakePage = Math.max(1, parseInt(pageNum, 10) || 1);
+    renderStocktake();
+  }
+
+  function handleStocktakeSearchKey(e) {
+    if (e.key !== 'Enter' && e.keyCode !== 13) return;
+    const raw = (e.target.value || '').trim();
+    if (!raw) return;
+    const norm = normalizeScanCode(raw).toLowerCase();
+    const q = raw.toLowerCase();
+    const exact = db.items.find(it =>
+      (norm && normalizeScanCode(it.id).toLowerCase() === norm) ||
+      (it.id || '').toLowerCase() === q
+    );
+    if (exact) {
+      e.preventDefault();
+      const stockMap = buildStockMap();
+      const sysQty = stockMap[exact.id] || 0;
+      const curVal = Object.prototype.hasOwnProperty.call(stocktakeDraftMap, exact.id)
+        ? stocktakeDraftMap[exact.id]
+        : 0;
+      stocktakeDraftMap[exact.id] = curVal + 1;
+      e.target.value = '';
+      currentStocktakePage = 1;
+      renderStocktake();
+    }
+  }
+
+  function resetStocktakeDraft() {
+    const keys = Object.keys(stocktakeDraftMap);
+    if (!keys.length) {
+      alert('لا توجد تعديلات مدخلة في مسودة الجرد الحالية.');
+      return;
+    }
+    if (!confirm('هل تريد مسح جميع الأعداد المدخلة في الجرد والعودة للرصيد الدفتري؟')) return;
+    stocktakeDraftMap = Object.create(null);
+    renderStocktake();
+  }
+
+  function updateStocktakeSummary(stockMap) {
+    const bar = document.getElementById('stocktake-summary-bar');
+    if (!bar) return;
+    let countedItems = 0;
+    let diffItems = 0;
+    let plusUnits = 0;
+    let minusUnits = 0;
+
+    for (let i = 0; i < db.items.length; i++) {
+      const it = db.items[i];
+      if (Object.prototype.hasOwnProperty.call(stocktakeDraftMap, it.id)) {
+        countedItems++;
+        const sysQty = stockMap[it.id] || 0;
+        const diff = stocktakeDraftMap[it.id] - sysQty;
+        if (diff !== 0) {
+          diffItems++;
+          if (diff > 0) plusUnits += diff;
+          else minusUnits += Math.abs(diff);
+        }
+      }
+    }
+
+    bar.innerHTML = `إجمالي الأصناف: <strong>${db.items.length}</strong> | تم جرد: <strong>${countedItems}</strong> | أصناف بها فروق: <strong style="color:${diffItems > 0 ? 'var(--warning)' : 'inherit'};">${diffItems}</strong> (زيادة: <span style="color:var(--success);font-weight:700;">+${plusUnits}</span> / عجز: <span style="color:var(--danger);font-weight:700;">-${minusUnits}</span>)`;
+  }
+
+  function renderStocktakePagination(totalFiltered, totalAll, totalPages, pageSize) {
+    const bar = document.getElementById('stocktake-pagination-bar');
+    if (!bar) return;
+
+    if (totalFiltered === 0) {
+      bar.innerHTML = `<span style="font-size:12.5px; color:var(--muted);">لا توجد أصناف مطابقة للفلتر الحالي (إجمالي الأصناف: ${totalAll}).</span>`;
+      return;
+    }
+
+    const startIdx = (currentStocktakePage - 1) * pageSize + 1;
+    const endIdx = Math.min(totalFiltered, currentStocktakePage * pageSize);
+
+    let buttonsHtml = '';
+    if (totalPages > 1) {
+      buttonsHtml += `<button type="button" class="btn btn-outline btn-sm" ${currentStocktakePage <= 1 ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : `onclick="goToStocktakePage(${currentStocktakePage - 1})"`}>السابق</button>`;
+
+      const pagesToShow = new Set([1, totalPages, currentStocktakePage, currentStocktakePage - 1, currentStocktakePage + 1]);
+      const sortedPages = Array.from(pagesToShow).filter(p => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+
+      let prevP = 0;
+      sortedPages.forEach(p => {
+        if (prevP && p - prevP > 1) {
+          buttonsHtml += `<span style="padding:0 4px; color:var(--muted);">...</span>`;
+        }
+        const isCur = p === currentStocktakePage;
+        buttonsHtml += `<button type="button" class="btn ${isCur ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="goToStocktakePage(${p})">${p}</button>`;
+        prevP = p;
+      });
+
+      buttonsHtml += `<button type="button" class="btn btn-outline btn-sm" ${currentStocktakePage >= totalPages ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : `onclick="goToStocktakePage(${currentStocktakePage + 1})"`}>التالي</button>`;
+    }
+
+    const filterNote = totalFiltered < totalAll ? ` (من أصل ${totalAll} صنف)` : '';
+    bar.innerHTML = `
+      <div style="font-size:12.5px; color:var(--muted);">
+        عرض <strong>${startIdx}</strong> إلى <strong>${endIdx}</strong> من <strong>${totalFiltered}</strong> صنف${filterNote} — صفحة <strong>${currentStocktakePage}</strong> من <strong>${totalPages}</strong>
+      </div>
+      <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">${buttonsHtml}</div>
+    `;
+  }
+
   function renderStocktake() {
     const tbody = document.getElementById('stocktake-body');
-    tbody.innerHTML = '';
-    db.items.forEach(it => {
-      const sysQty = getItemStock(it.id);
-      tbody.innerHTML += `
-        <tr>
-          <td>${it.id}</td>
+    if (!tbody) return;
+
+    const rawFilter = document.getElementById('st-filter')?.value || '';
+    const q = rawFilter.trim().toLowerCase();
+    const qNorm = normalizeScanCode(rawFilter).toLowerCase();
+    const viewMode = document.getElementById('st-view-mode')?.value || 'all';
+    const pageSize = parseInt(document.getElementById('st-page-size')?.value, 10) || 25;
+
+    const stockMap = buildStockMap();
+    updateStocktakeSummary(stockMap);
+
+    const filtered = db.items.filter(it => {
+      if (q) {
+        const matchText =
+          (it.name || '').toLowerCase().includes(q) ||
+          (it.brand || '').toLowerCase().includes(q) ||
+          (it.id || '').toLowerCase().includes(q) ||
+          (qNorm && normalizeScanCode(it.id).toLowerCase().includes(qNorm));
+        if (!matchText) return false;
+      }
+      const hasDraft = Object.prototype.hasOwnProperty.call(stocktakeDraftMap, it.id);
+      if (viewMode === 'counted') return hasDraft;
+      if (viewMode === 'diffs') {
+        if (!hasDraft) return false;
+        return stocktakeDraftMap[it.id] !== (stockMap[it.id] || 0);
+      }
+      return true;
+    });
+
+    const totalFiltered = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+    if (currentStocktakePage > totalPages) currentStocktakePage = totalPages;
+    if (currentStocktakePage < 1) currentStocktakePage = 1;
+
+    const start = (currentStocktakePage - 1) * pageSize;
+    const pageItems = filtered.slice(start, start + pageSize);
+
+    const rows = [];
+    for (let i = 0; i < pageItems.length; i++) {
+      const it = pageItems[i];
+      const sysQty = stockMap[it.id] || 0;
+      const hasDraft = Object.prototype.hasOwnProperty.call(stocktakeDraftMap, it.id);
+      const actQty = hasDraft ? stocktakeDraftMap[it.id] : sysQty;
+      const diff = actQty - sysQty;
+      const diffText = (diff > 0 ? '+' : '') + diff;
+      const diffColor = diff === 0 ? 'inherit' : (diff > 0 ? 'var(--success)' : 'var(--danger)');
+      const rowBg = hasDraft ? (diff !== 0 ? 'background:#fffbeb;' : 'background:#f0fdf4;') : '';
+
+      rows.push(`
+        <tr style="${rowBg}">
+          <td><strong>${it.id}</strong></td>
           <td><strong>${it.name}</strong></td>
           <td>${it.brand}</td>
           <td>${sysQty}</td>
-          <td><input type="number" id="st-act-${it.id}" value="${sysQty}" min="0" style="width:80px;" oninput="updateStockDiff('${it.id}', ${sysQty})" /></td>
-          <td id="st-diff-${it.id}" style="font-weight:700;">0</td>
+          <td><input type="number" id="st-act-${it.id}" value="${actQty}" min="0" style="width:85px;" oninput="updateStockDiff('${it.id}', ${sysQty})" /></td>
+          <td id="st-diff-${it.id}" style="font-weight:700; color:${diffColor};">${diffText}</td>
         </tr>
-      `;
-    });
+      `);
+    }
+
+    tbody.innerHTML = rows.join('');
+    renderStocktakePagination(totalFiltered, db.items.length, totalPages, pageSize);
   }
 
   function updateStockDiff(itemId, sysQty) {
-    const act = parseInt(document.getElementById('st-act-' + itemId).value) || 0;
+    const inp = document.getElementById('st-act-' + itemId);
+    if (!inp) return;
+    const rawVal = inp.value.trim();
+    const act = rawVal === '' ? sysQty : Math.max(0, parseInt(rawVal, 10) || 0);
+    stocktakeDraftMap[itemId] = act;
+
     const diff = act - sysQty;
     const el = document.getElementById('st-diff-' + itemId);
-    el.textContent = (diff > 0 ? '+' : '') + diff;
-    el.style.color = diff === 0 ? 'inherit' : (diff > 0 ? 'var(--success)' : 'var(--danger)');
+    if (el) {
+      el.textContent = (diff > 0 ? '+' : '') + diff;
+      el.style.color = diff === 0 ? 'inherit' : (diff > 0 ? 'var(--success)' : 'var(--danger)');
+    }
+    const rowEl = inp.closest('tr');
+    if (rowEl) {
+      rowEl.style.background = diff !== 0 ? '#fffbeb' : '#f0fdf4';
+    }
+    updateStocktakeSummary(buildStockMap());
   }
 
   function applyStocktake() {
-    if (!confirm('هل تريد تسوية الفروق وتحديث أرصدة المخزون بناءً على الجرد الفعلي؟')) return;
-    let adjustedCount = 0;
-    db.items.forEach(it => {
-      const actInput = document.getElementById('st-act-' + it.id);
-      if (!actInput) return;
-      const sysQty = getItemStock(it.id);
-      const act = parseInt(actInput.value, 10);
-      if (isNaN(act) || act < 0 || act === sysQty) return;
-      adjustedCount++;
+    const stockMap = buildStockMap();
+    const candidates = [];
+    for (let i = 0; i < db.items.length; i++) {
+      const it = db.items[i];
+      if (!Object.prototype.hasOwnProperty.call(stocktakeDraftMap, it.id)) continue;
+      const sysQty = stockMap[it.id] || 0;
+      const act = parseInt(stocktakeDraftMap[it.id], 10);
+      if (!isNaN(act) && act >= 0 && act !== sysQty) {
+        candidates.push({ item: it, sysQty, act });
+      }
+    }
+
+    if (!candidates.length) {
+      alert('لا توجد فروق مسجلة في صفحات الجرد لتسويتها.');
+      return;
+    }
+
+    if (!confirm(`هل تريد اعتماد وتسوية فروق الجرد لـ (${candidates.length}) صنف عبر كل الصفحات وتحديث أرصدة المخزون؟`)) return;
+
+    for (let i = 0; i < candidates.length; i++) {
+      const { item: it, sysQty, act } = candidates[i];
       if (act < sysQty) {
         const diffQty = sysQty - act;
         const sim = simulateFIFO(it.id, diffQty);
@@ -4579,10 +5205,12 @@
           source: 'تسوية جرد زيادة'
         });
       }
-    });
+    }
+
+    stocktakeDraftMap = Object.create(null);
     saveDB();
     refreshAll();
-    alert(adjustedCount > 0 ? `تم اعتماد الجرد الفعلي وتسوية ${adjustedCount} صنف بنجاح.` : 'لا توجد فروق لتسويتها.');
+    alert(`تم اعتماد الجرد الفعلي وتسوية ${candidates.length} صنف بنجاح.`);
   }
 
   // BACKUP & RESTORE
@@ -4739,11 +5367,22 @@
   // SEARCHABLE DROPDOWN PICKER (Name + Code + Barcode + Dropdown List)
   const comboConfigs = {};
 
+  function buildStockMap() {
+    const stockMap = Object.create(null);
+    const batches = db.batches || [];
+    for (let i = 0; i < batches.length; i++) {
+      const b = batches[i];
+      stockMap[b.itemId] = (stockMap[b.itemId] || 0) + (Number(b.remQty) || 0);
+    }
+    return stockMap;
+  }
+
   function getItemSearchCandidates() {
+    const stockMap = buildStockMap();
     return db.items.map(i => ({
       value: i.id,
       title: `${i.name} (${i.brand})`,
-      meta: `${i.id} | متاح: ${getItemStock(i.id)}`,
+      meta: `${i.id} | متاح: ${stockMap[i.id] || 0}`,
       searchText: `${i.name} ${i.brand} ${i.id} ${normalizeScanCode(i.id)}`
     }));
   }
@@ -5071,55 +5710,152 @@
     document.getElementById('batch-add-qty')?.focus();
   }
 
+  let currentWantedPage = 1;
+  let currentStockShortagesPage = 1;
+
+  function onWantedFilterInput() {
+    currentWantedPage = 1;
+    renderShortagesPage();
+  }
+
+  function onWantedPageSizeChange() {
+    currentWantedPage = 1;
+    renderShortagesPage();
+  }
+
+  function goToWantedPage(pageNum) {
+    currentWantedPage = Math.max(1, parseInt(pageNum, 10) || 1);
+    renderShortagesPage();
+  }
+
+  function onStockShortagesFilterInput() {
+    currentStockShortagesPage = 1;
+    renderShortagesPage();
+  }
+
+  function onStockShortagesPageSizeChange() {
+    currentStockShortagesPage = 1;
+    renderShortagesPage();
+  }
+
+  function goToStockShortagesPage(pageNum) {
+    currentStockShortagesPage = Math.max(1, parseInt(pageNum, 10) || 1);
+    renderShortagesPage();
+  }
+
+  function buildPaginationBarHTML(curPage, totalFiltered, totalAll, totalPages, pageSize, goFnName, itemLabel) {
+    if (totalFiltered === 0) return '';
+    const startIdx = (curPage - 1) * pageSize + 1;
+    const endIdx = Math.min(totalFiltered, curPage * pageSize);
+
+    let buttonsHtml = '';
+    if (totalPages > 1) {
+      buttonsHtml += `<button type="button" class="btn btn-outline btn-sm" ${curPage <= 1 ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : `onclick="${goFnName}(${curPage - 1})"`}>السابق</button>`;
+      const pagesToShow = new Set([1, totalPages, curPage, curPage - 1, curPage + 1]);
+      const sortedPages = Array.from(pagesToShow).filter(p => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+      let prevP = 0;
+      sortedPages.forEach(p => {
+        if (prevP && p - prevP > 1) {
+          buttonsHtml += `<span style="padding:0 4px; color:var(--muted);">...</span>`;
+        }
+        const isCur = p === curPage;
+        buttonsHtml += `<button type="button" class="btn ${isCur ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="${goFnName}(${p})">${p}</button>`;
+        prevP = p;
+      });
+      buttonsHtml += `<button type="button" class="btn btn-outline btn-sm" ${curPage >= totalPages ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : `onclick="${goFnName}(${curPage + 1})"`}>التالي</button>`;
+    }
+
+    const filterNote = totalFiltered < totalAll ? ` (من أصل ${totalAll})` : '';
+    return `
+      <div style="font-size:12.5px; color:var(--muted);">
+        عرض <strong>${startIdx}</strong> إلى <strong>${endIdx}</strong> من <strong>${totalFiltered}</strong> ${itemLabel}${filterNote} — صفحة <strong>${curPage}</strong> من <strong>${totalPages}</strong>
+      </div>
+      <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">${buttonsHtml}</div>
+    `;
+  }
+
   function renderShortagesPage() {
-    const wanted = db.wantedItems || [];
-    const lowItems = db.items.filter(i => getItemStock(i.id) <= i.minAlert);
+    const wantedAll = db.wantedItems || [];
+    const stockMap = buildStockMap();
+    const lowItemsAll = db.items.filter(i => (stockMap[i.id] || 0) <= i.minAlert);
 
     const badge = document.getElementById('nav-shortages-badge');
     if (badge) {
-      badge.textContent = String(wanted.length + lowItems.length);
+      badge.textContent = String(wantedAll.length + lowItemsAll.length);
     }
 
     const wCount = document.getElementById('wanted-count-label');
-    if (wCount) wCount.textContent = `إجمالي الأصناف المطلوبة للتذكير: ${wanted.length}`;
+    if (wCount) wCount.textContent = `إجمالي الأصناف المطلوبة للتذكير: ${wantedAll.length}`;
 
     const sCount = document.getElementById('stock-shortages-count-label');
-    if (sCount) sCount.textContent = `أصناف مخزون منخفضة أو نافدة: ${lowItems.length}`;
+    if (sCount) sCount.textContent = `أصناف مخزون منخفضة أو نافدة: ${lowItemsAll.length}`;
+
+    // 1) Wanted items filter + pagination
+    const wQ = (document.getElementById('wanted-filter')?.value || '').trim().toLowerCase();
+    const wPageSize = parseInt(document.getElementById('wanted-page-size')?.value, 10) || 25;
+    const filteredWanted = !wQ ? wantedAll : wantedAll.filter(w =>
+      (w.name || '').toLowerCase().includes(wQ) ||
+      (w.brand || '').toLowerCase().includes(wQ) ||
+      (w.note || '').toLowerCase().includes(wQ)
+    );
+    const wTotalPages = Math.max(1, Math.ceil(filteredWanted.length / wPageSize));
+    if (currentWantedPage > wTotalPages) currentWantedPage = wTotalPages;
+    if (currentWantedPage < 1) currentWantedPage = 1;
+    const wStart = (currentWantedPage - 1) * wPageSize;
+    const pageWanted = filteredWanted.slice(wStart, wStart + wPageSize);
 
     const wBody = document.getElementById('wanted-items-body');
+    const wPagBar = document.getElementById('wanted-pagination-bar');
     if (wBody) {
-      wBody.innerHTML = '';
-      if (!wanted.length) {
-        wBody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);">لا توجد أصناف جديدة مضافة للتذكير حالياً.</td></tr>`;
+      if (!pageWanted.length) {
+        wBody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);">${wantedAll.length ? 'لا توجد نتائج مطابقة للبحث في الطلبات.' : 'لا توجد أصناف جديدة مضافة للتذكير حالياً.'}</td></tr>`;
       } else {
-        wanted.forEach(w => {
-          wBody.innerHTML += `
-            <tr>
-              <td>${w.date}</td>
-              <td><strong>${w.name}</strong></td>
-              <td>${w.brand}</td>
-              <td><strong>${w.qty}</strong></td>
-              <td>${w.note}</td>
-              <td>
-                <button class="btn btn-success btn-sm" onclick="moveWantedToInventoryForm('${w.id}')">إضافة للمخزون</button>
-                <button class="btn btn-danger btn-sm" onclick="deleteWantedItem('${w.id}')">حذف</button>
-              </td>
-            </tr>
-          `;
-        });
+        wBody.innerHTML = pageWanted.map(w => `
+          <tr>
+            <td>${w.date}</td>
+            <td><strong>${w.name}</strong></td>
+            <td>${w.brand}</td>
+            <td><strong>${w.qty}</strong></td>
+            <td>${w.note}</td>
+            <td>
+              <button class="btn btn-success btn-sm" onclick="moveWantedToInventoryForm('${w.id}')">إضافة للمخزون</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteWantedItem('${w.id}')">حذف</button>
+            </td>
+          </tr>
+        `).join('');
+      }
+      if (wPagBar) {
+        wPagBar.innerHTML = buildPaginationBarHTML(currentWantedPage, filteredWanted.length, wantedAll.length, wTotalPages, wPageSize, 'goToWantedPage', 'طلب');
       }
     }
 
+    // 2) Stock shortages filter + pagination
+    const sRaw = document.getElementById('shortages-stock-filter')?.value || '';
+    const sQ = sRaw.trim().toLowerCase();
+    const sQNorm = normalizeScanCode(sRaw).toLowerCase();
+    const sPageSize = parseInt(document.getElementById('shortages-stock-page-size')?.value, 10) || 25;
+    const filteredLow = !sQ ? lowItemsAll : lowItemsAll.filter(it =>
+      (it.name || '').toLowerCase().includes(sQ) ||
+      (it.brand || '').toLowerCase().includes(sQ) ||
+      (it.id || '').toLowerCase().includes(sQ) ||
+      (sQNorm && normalizeScanCode(it.id).toLowerCase().includes(sQNorm))
+    );
+    const sTotalPages = Math.max(1, Math.ceil(filteredLow.length / sPageSize));
+    if (currentStockShortagesPage > sTotalPages) currentStockShortagesPage = sTotalPages;
+    if (currentStockShortagesPage < 1) currentStockShortagesPage = 1;
+    const sStart = (currentStockShortagesPage - 1) * sPageSize;
+    const pageLow = filteredLow.slice(sStart, sStart + sPageSize);
+
     const sBody = document.getElementById('shortages-stock-body');
+    const sPagBar = document.getElementById('shortages-stock-pagination-bar');
     if (sBody) {
-      sBody.innerHTML = '';
-      if (!lowItems.length) {
-        sBody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);">جميع الأصناف المسجلة بالمخزون فوق حد التنبيه.</td></tr>`;
+      if (!pageLow.length) {
+        sBody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);">${lowItemsAll.length ? 'لا توجد نواقص مطابقة للبحث.' : 'جميع الأصناف المسجلة بالمخزون فوق حد التنبيه.'}</td></tr>`;
       } else {
-        lowItems.forEach(it => {
-          const avail = getItemStock(it.id);
+        sBody.innerHTML = pageLow.map(it => {
+          const avail = stockMap[it.id] || 0;
           const suggested = Math.max(1, (it.minAlert * 2) - avail);
-          sBody.innerHTML += `
+          return `
             <tr>
               <td><strong>${it.id}</strong></td>
               <td><strong>${it.name}</strong></td>
@@ -5130,9 +5866,27 @@
               <td><button class="btn btn-primary btn-sm" onclick="goRestockExistingItem('${it.id}')">إضافة دفعة</button></td>
             </tr>
           `;
-        });
+        }).join('');
+      }
+      if (sPagBar) {
+        sPagBar.innerHTML = buildPaginationBarHTML(currentStockShortagesPage, filteredLow.length, lowItemsAll.length, sTotalPages, sPageSize, 'goToStockShortagesPage', 'صنف');
       }
     }
+  }
+
+  function refreshAfterInventoryChange() {
+    updateSetupModeUI();
+    populateSelects();
+    renderInventory();
+    const wanted = db.wantedItems || [];
+    const stockMap = buildStockMap();
+    let lowCount = 0;
+    for (let i = 0; i < db.items.length; i++) {
+      const it = db.items[i];
+      if ((stockMap[it.id] || 0) <= it.minAlert) lowCount++;
+    }
+    const badge = document.getElementById('nav-shortages-badge');
+    if (badge) badge.textContent = String(wanted.length + lowCount);
   }
 
   function refreshAll() {
@@ -5294,7 +6048,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v39.html';
+    return 'maarad-el-batal-v44.html';
   }
 
   function downloadWin7Shortcut() {
