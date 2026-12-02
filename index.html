@@ -4249,6 +4249,10 @@
   }
 
   function editCustomer(custId) {
+    if (!isSetupModeOpen()) {
+      alert('تعديل بيانات العميل متاح فقط أثناء فتح وضع التأسيس بالرقم السري.');
+      return;
+    }
     const c = db.customers.find(x => x.id === custId);
     if (!c) return;
     const newNameRaw = prompt(`تعديل اسم العميل (${c.id}):
@@ -4283,6 +4287,10 @@
   }
 
   function deleteCustomer(custId) {
+    if (!isSetupModeOpen()) {
+      alert('حذف العميل متاح فقط أثناء فتح وضع التأسيس بالرقم السري.');
+      return;
+    }
     const c = db.customers.find(x => x.id === custId);
     if (!c) return;
     const rem = (Number(c.totalBought) || 0) - (Number(c.totalPaid) || 0);
@@ -4318,9 +4326,9 @@
           <td style="white-space:nowrap;">
             <button class="btn btn-success btn-sm" onclick="payCustomerDebt('${c.id}')">تسجيل سداد</button>
             <button class="btn btn-outline btn-sm" onclick="viewCustomerStatement('${c.id}')">كشف حساب</button>
-            <button class="btn btn-primary btn-sm" onclick="editCustomer('${c.id}')">تعديل</button>
+            ${canEditOpening ? `<button class="btn btn-primary btn-sm" onclick="editCustomer('${c.id}')">تعديل</button>` : ''}
             ${canEditOpening ? `<button class="btn btn-warning btn-sm" onclick="editCustomerManualDebt('${c.id}')">رصيد يدوي</button>` : ''}
-            <button class="btn btn-danger btn-sm" onclick="deleteCustomer('${c.id}')">حذف</button>
+            ${canEditOpening ? `<button class="btn btn-danger btn-sm" onclick="deleteCustomer('${c.id}')">حذف</button>` : ''}
           </td>
         </tr>
       `;
@@ -4537,6 +4545,10 @@
   }
 
   function editSupplier(supId) {
+    if (!isSetupModeOpen()) {
+      alert('تعديل بيانات المورد متاح فقط أثناء فتح وضع التأسيس بالرقم السري.');
+      return;
+    }
     const s = db.suppliers.find(x => x.id === supId);
     if (!s) return;
     const newNameRaw = prompt(`تعديل اسم المورد (${s.id}):
@@ -4579,6 +4591,10 @@
   }
 
   function deleteSupplier(supId) {
+    if (!isSetupModeOpen()) {
+      alert('حذف المورد متاح فقط أثناء فتح وضع التأسيس بالرقم السري.');
+      return;
+    }
     const s = db.suppliers.find(x => x.id === supId);
     if (!s) return;
     const rem = (Number(s.totalPurchased) || 0) - (Number(s.totalPaid) || 0);
@@ -4622,9 +4638,9 @@
           <td style="white-space:nowrap;">
             <button class="btn btn-primary btn-sm" onclick="paySupplierDebt('${s.id}')">سداد دفعة</button>
             <button class="btn btn-outline btn-sm" onclick="viewSupplierStatement('${s.id}')">كشف حساب</button>
-            <button class="btn btn-outline btn-sm" style="border-color:#2563eb;color:#1d4ed8;" onclick="editSupplier('${s.id}')">تعديل</button>
+            ${canEditOpening ? `<button class="btn btn-outline btn-sm" style="border-color:#2563eb;color:#1d4ed8;" onclick="editSupplier('${s.id}')">تعديل</button>` : ''}
             ${canEditOpening ? `<button class="btn btn-warning btn-sm" onclick="editSupplierOpeningDebt('${s.id}')">رصيد بداية</button>` : ''}
-            <button class="btn btn-danger btn-sm" onclick="deleteSupplier('${s.id}')">حذف</button>
+            ${canEditOpening ? `<button class="btn btn-danger btn-sm" onclick="deleteSupplier('${s.id}')">حذف</button>` : ''}
           </td>
         </tr>
       `;
