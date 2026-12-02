@@ -545,6 +545,7 @@
               <div id="sale-search-results" style="border:1px solid #cbd5e1; border-radius:6px; max-height:160px; overflow-y:auto; display:none; background:#fff;"></div>
             </div>
           </div>
+          <div id="smart-unit-picker-box" style="display:none; background:#eff6ff; border:2px solid var(--primary); border-radius:8px; padding:12px; margin-bottom:12px;"></div>
 
           <div class="table-wrap" style="margin-top:10px;">
             <table>
@@ -552,9 +553,10 @@
                 <tr>
                   <th>الصنف</th>
                   <th>المتاح</th>
+                  <th>طريقة البيع</th>
                   <th>الكمية</th>
                   <th>مبدئي / نهائي</th>
-                  <th>سعر البيع</th>
+                  <th>سعر الوحدة</th>
                   <th>الإجمالي</th>
                   <th>التكلفة (FIFO)</th>
                   <th>حذف</th>
@@ -687,17 +689,31 @@
         <div class="card">
           <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span> إضافة صنف جديد للمخزون</h3>
           <div class="form-row">
-            <div class="form-group"><label>اسم الصنف *</label><input type="text" id="inv-name" placeholder="مثال: بستم عربية" /></div>
+            <div class="form-group"><label>اسم الصنف *</label><input type="text" id="inv-name" placeholder="مثال: بستم عربية / طقم دبرياج / خرطوم هواء" /></div>
             <div class="form-group"><label>الماركة *</label><input type="text" id="inv-brand" placeholder="مثال: مرسيدس / مان" /></div>
           </div>
           <div class="form-row">
-            <div class="form-group"><label>سعر الجملة (التكلفة) *</label><input type="number" id="inv-cost" min="0" placeholder="500" /></div>
-            <div class="form-group"><label>سعر البيع المبدئي (للتفاوض والخصم) *</label><input type="number" id="inv-price" min="0" placeholder="850" /></div>
-            <div class="form-group"><label>سعر البيع النهائي (لا يقبل الفصال)</label><input type="number" id="inv-final-price" min="0" placeholder="اتركه فارغاً أو أقل/مساوٍ للمبدئي" /></div>
+            <div class="form-group">
+              <label>نظام البيع والوحدة *</label>
+              <select id="inv-unit-mode" onchange="onInvUnitModeChange()">
+                <option value="unit" selected>قطعة عادية</option>
+                <option value="set">طقم (يُباع طقم كامل أو فردة)</option>
+                <option value="hose">خرطوم بالمتر (ربع / نصف / متر)</option>
+              </select>
+            </div>
+            <div class="form-group" id="inv-set-size-group" style="display:none;">
+              <label>عدد القطع في الطقم الواحد *</label>
+              <input type="number" id="inv-set-size" min="2" value="2" placeholder="مثال: 2 أو 4" />
+            </div>
           </div>
           <div class="form-row">
-            <div class="form-group"><label>الكمية *</label><input type="number" id="inv-qty" min="0" placeholder="5" /></div>
-            <div class="form-group"><label>حد التنبيه *</label><input type="number" id="inv-alert" min="0" value="3" /></div>
+            <div class="form-group"><label id="inv-cost-label">سعر الجملة (التكلفة) *</label><input type="number" id="inv-cost" min="0" placeholder="500" /></div>
+            <div class="form-group"><label id="inv-price-label">سعر البيع المبدئي (للتفاوض والخصم) *</label><input type="number" id="inv-price" min="0" placeholder="850" /></div>
+            <div class="form-group"><label id="inv-final-price-label">سعر البيع النهائي (لا يقبل الفصال)</label><input type="number" id="inv-final-price" min="0" placeholder="اتركه فارغاً أو أقل/مساوٍ للمبدئي" /></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label id="inv-qty-label">الكمية *</label><input type="number" id="inv-qty" min="0" step="any" placeholder="5" /></div>
+            <div class="form-group"><label id="inv-alert-label">حد التنبيه *</label><input type="number" id="inv-alert" min="0" step="any" value="3" /></div>
             <button class="btn btn-primary" onclick="addNewItem()">حفظ الصنف</button>
           </div>
         </div>
@@ -715,10 +731,10 @@
             </div>
           </div>
           <div class="form-row">
-            <div class="form-group"><label>الكمية الجديدة *</label><input type="number" id="batch-add-qty" min="1" value="1" /></div>
-            <div class="form-group"><label>تكلفة القطعة في هذه الدفعة *</label><input type="number" id="batch-add-cost" min="0" placeholder="600" /></div>
-            <div class="form-group"><label>تحديث السعر المبدئي (اختياري)</label><input type="number" id="batch-add-sell" min="0" placeholder="بدون تغيير" /></div>
-            <div class="form-group"><label>تحديث السعر النهائي (اختياري)</label><input type="number" id="batch-add-final-sell" min="0" placeholder="بدون تغيير" /></div>
+            <div class="form-group"><label id="batch-add-qty-label">الكمية الجديدة *</label><input type="number" id="batch-add-qty" min="0.25" step="any" value="1" /></div>
+            <div class="form-group"><label id="batch-add-cost-label">تكلفة القطعة في هذه الدفعة *</label><input type="number" id="batch-add-cost" min="0" placeholder="600" /></div>
+            <div class="form-group"><label id="batch-add-sell-label">تحديث السعر المبدئي (اختياري)</label><input type="number" id="batch-add-sell" min="0" placeholder="بدون تغيير" /></div>
+            <div class="form-group"><label id="batch-add-final-sell-label">تحديث السعر النهائي (اختياري)</label><input type="number" id="batch-add-final-sell" min="0" placeholder="بدون تغيير" /></div>
           </div>
           <div class="form-row" style="margin-bottom:0;">
             <button class="btn btn-success" onclick="addBatchToExistingItem()"><span class="ico"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span> إضافة الدفعة للمخزون والمورد</button>
@@ -2085,14 +2101,132 @@
     return Number(item.sellPrice) || 0;
   }
 
+  // =========================================================================
+  // SMART UNIT SYSTEM:
+  // - 'unit': normal item (factor = 1)
+  // - 'set':  stored in base individual pieces (1 set = setSize pieces).
+  //           User enters SET price & SET cost; single piece rounds UP (Math.ceil) to integer!
+  // - 'hose': stored in quarter-meters (1 meter = 4 quarters).
+  //           User enters METER price & METER cost; quarter/half meter rounds UP (Math.ceil) to integer!
+  // =========================================================================
+  function getItemUnitMode(item) {
+    if (!item || !item.unitMode) return 'unit';
+    return item.unitMode;
+  }
+
+  function getItemFactor(item) {
+    const mode = getItemUnitMode(item);
+    if (mode === 'set') return Math.max(2, parseInt(item.setSize, 10) || 2);
+    if (mode === 'hose') return 4; // 1 meter = 4 quarter-meters
+    return 1;
+  }
+
+  // Convert stored base stock into human-readable breakdown (e.g. "1 طقم كامل + 3 فردات باقية" or "12.5 متر (50 ربع)")
+  function formatSmartStock(item, baseQty) {
+    const qty = Number(baseQty) || 0;
+    const mode = getItemUnitMode(item);
+    if (mode === 'set') {
+      const f = getItemFactor(item);
+      const fullSets = Math.floor(qty / f);
+      const remPieces = qty % f;
+      const setLabel = f === 2 ? 'طقم مزدوج' : (f === 4 ? 'طقم رباعي' : `طقم (${f})`);
+      if (qty === 0) return `0 (${setLabel})`;
+      if (remPieces === 0) return `<strong>${fullSets}</strong> ${setLabel} (${qty} فردة)`;
+      return `<strong>${fullSets}</strong> طقم + <strong style="color:#b45309;">${remPieces} فردة باقية</strong> <small style="color:var(--muted);">(${setLabel})</small>`;
+    }
+    if (mode === 'hose') {
+      const meters = qty / 4;
+      const mStr = Number.isInteger(meters) ? String(meters) : meters.toFixed(2).replace(/\.?0+$/, '');
+      return `<strong>${mStr} متر</strong> <small style="color:var(--muted);">(${qty} ربع)</small>`;
+    }
+    return `<strong>${qty}</strong>`;
+  }
+
+  // Integer-rounded selling price for a specific option (no decimal fractions on invoice)
+  function calcOptionSellPrice(item, optKey, basePriceField = 'sellPrice') {
+    const baseFullPrice = basePriceField === 'finalPrice' ? getItemFinalPrice(item) : (Number(item.sellPrice) || 0);
+    const mode = getItemUnitMode(item);
+    if (mode === 'set') {
+      const f = getItemFactor(item);
+      if (optKey === 'single') return Math.ceil(baseFullPrice / f);
+      return Math.ceil(baseFullPrice);
+    }
+    if (mode === 'hose') {
+      if (optKey === 'quarter') return Math.ceil(baseFullPrice / 4);
+      if (optKey === 'half') return Math.ceil(baseFullPrice / 2);
+      return Math.ceil(baseFullPrice); // 1 meter
+    }
+    return baseFullPrice;
+  }
+
+  function getOptionBaseUnits(item, optKey) {
+    const mode = getItemUnitMode(item);
+    if (mode === 'set') {
+      return optKey === 'single' ? 1 : getItemFactor(item);
+    }
+    if (mode === 'hose') {
+      if (optKey === 'quarter') return 1;
+      if (optKey === 'half') return 2;
+      return 4; // 1 meter = 4 quarters
+    }
+    return 1;
+  }
+
+  function getOptionLabelAr(item, optKey) {
+    const mode = getItemUnitMode(item);
+    if (mode === 'set') {
+      const f = getItemFactor(item);
+      return optKey === 'single' ? `فردة (1 من ${f})` : `طقم كامل (${f} قطع)`;
+    }
+    if (mode === 'hose') {
+      if (optKey === 'quarter') return 'ربع متر (0.25 م)';
+      if (optKey === 'half') return 'نصف متر (0.50 م)';
+      return 'متر كامل (1 م)';
+    }
+    return 'قطعة';
+  }
+
+  function onInvUnitModeChange() {
+    const mode = document.getElementById('inv-unit-mode')?.value || 'unit';
+    const setGroup = document.getElementById('inv-set-size-group');
+    const costLbl = document.getElementById('inv-cost-label');
+    const priceLbl = document.getElementById('inv-price-label');
+    const finalLbl = document.getElementById('inv-final-price-label');
+    const qtyLbl = document.getElementById('inv-qty-label');
+    const alertLbl = document.getElementById('inv-alert-label');
+
+    if (setGroup) setGroup.style.display = mode === 'set' ? '' : 'none';
+    if (mode === 'set') {
+      if (costLbl) costLbl.textContent = 'تكلفة الطقم الكامل (جملة) *';
+      if (priceLbl) priceLbl.textContent = 'سعر بيع الطقم المبدئي *';
+      if (finalLbl) finalLbl.textContent = 'سعر بيع الطقم النهائي';
+      if (qtyLbl) qtyLbl.textContent = 'عدد الأطقم *';
+      if (alertLbl) alertLbl.textContent = 'حد التنبيه (بالطقم) *';
+    } else if (mode === 'hose') {
+      if (costLbl) costLbl.textContent = 'تكلفة المتر الواحد (جملة) *';
+      if (priceLbl) priceLbl.textContent = 'سعر بيع المتر المبدئي *';
+      if (finalLbl) finalLbl.textContent = 'سعر بيع المتر النهائي';
+      if (qtyLbl) qtyLbl.textContent = 'الكمية بالأمتار (مثال: 10 أو 10.5) *';
+      if (alertLbl) alertLbl.textContent = 'حد التنبيه (بالمتر) *';
+    } else {
+      if (costLbl) costLbl.textContent = 'سعر الجملة (التكلفة) *';
+      if (priceLbl) priceLbl.textContent = 'سعر البيع المبدئي (للتفاوض والخصم) *';
+      if (finalLbl) finalLbl.textContent = 'سعر البيع النهائي (لا يقبل الفصال)';
+      if (qtyLbl) qtyLbl.textContent = 'الكمية *';
+      if (alertLbl) alertLbl.textContent = 'حد التنبيه *';
+    }
+  }
+
   function addNewItem() {
     const name = document.getElementById('inv-name').value.trim();
     const brand = document.getElementById('inv-brand').value.trim();
+    const unitMode = document.getElementById('inv-unit-mode')?.value || 'unit';
+    const setSize = unitMode === 'set' ? Math.max(2, parseInt(document.getElementById('inv-set-size')?.value, 10) || 2) : 1;
     const cost = parseFloat(document.getElementById('inv-cost').value);
     const price = parseFloat(document.getElementById('inv-price').value);
     const finalRaw = document.getElementById('inv-final-price')?.value.trim() || '';
-    const qty = parseInt(document.getElementById('inv-qty').value) || 0;
-    const minAlert = parseInt(document.getElementById('inv-alert').value) || 0;
+    const rawQty = parseFloat(document.getElementById('inv-qty').value) || 0;
+    const rawAlert = parseFloat(document.getElementById('inv-alert').value) || 0;
 
     if (!name || !brand || isNaN(cost) || isNaN(price)) {
       alert('يرجى إدخال اسم الصنف والماركة وسعر الجملة وسعر البيع المبدئي.');
@@ -2113,24 +2247,31 @@
       finalPrice = parsedFinal;
     }
 
-    const code = 'ITM-' + (1001 + db.items.length);
-    db.items.push({ id: code, name, brand, sellPrice: price, finalPrice, minAlert });
+    const factor = unitMode === 'set' ? setSize : (unitMode === 'hose' ? 4 : 1);
+    const baseQty = Math.round(rawQty * factor);
+    const baseAlert = Math.round(rawAlert * factor);
+    const baseUnitCost = cost / factor;
 
-    if (qty > 0) {
+    const code = 'ITM-' + (1001 + db.items.length);
+    const itemObj = { id: code, name, brand, sellPrice: price, finalPrice, minAlert: baseAlert, unitMode };
+    if (unitMode === 'set') itemObj.setSize = setSize;
+    db.items.push(itemObj);
+
+    if (baseQty > 0) {
       const sup = activeSupplierId ? db.suppliers.find(s => s.id === activeSupplierId) : null;
       const batchId = 'B-' + (db.batches.length + 1);
       db.batches.push({
         id: batchId,
         itemId: code,
         date: todayStr(),
-        origQty: qty,
-        remQty: qty,
-        unitCost: cost,
+        origQty: baseQty,
+        remQty: baseQty,
+        unitCost: baseUnitCost,
         supplierId: sup ? sup.id : null,
         source: sup ? `مشتريات: ${sup.name}` : 'رصيد افتتاحي'
       });
       if (sup) {
-        registerPurchaseFromInventory(sup.id, code, name, qty, cost, batchId);
+        registerPurchaseFromInventory(sup.id, code, name, baseQty, baseUnitCost, batchId);
       }
     }
 
@@ -2140,6 +2281,10 @@
     document.getElementById('inv-price').value = '';
     if (document.getElementById('inv-final-price')) document.getElementById('inv-final-price').value = '';
     document.getElementById('inv-qty').value = '';
+    if (document.getElementById('inv-unit-mode')) {
+      document.getElementById('inv-unit-mode').value = 'unit';
+      onInvUnitModeChange();
+    }
     saveDB();
     refreshAfterInventoryChange();
   }
@@ -2157,6 +2302,10 @@
     const costEl = document.getElementById('batch-add-cost');
     const sellEl = document.getElementById('batch-add-sell');
     const finalEl = document.getElementById('batch-add-final-sell');
+    const qtyLbl = document.getElementById('batch-add-qty-label');
+    const costLbl = document.getElementById('batch-add-cost-label');
+    const sellLbl = document.getElementById('batch-add-sell-label');
+    const finalLbl = document.getElementById('batch-add-final-sell-label');
     if (!costEl || !sellEl || !finalEl) return;
 
     if (!itemId) {
@@ -2169,24 +2318,51 @@
     const item = db.items.find(i => i.id === itemId);
     if (!item) return;
 
-    const latestCost = getLatestBatchUnitCost(itemId);
-    costEl.value = latestCost !== '' ? latestCost : '';
+    const mode = getItemUnitMode(item);
+    const factor = getItemFactor(item);
+    if (mode === 'set') {
+      if (qtyLbl) qtyLbl.textContent = `عدد الأطقم الجديدة (طقم = ${factor} قطع) *`;
+      if (costLbl) costLbl.textContent = 'تكلفة الطقم الكامل *';
+      if (sellLbl) sellLbl.textContent = 'تحديث سعر الطقم المبدئي';
+      if (finalLbl) finalLbl.textContent = 'تحديث سعر الطقم النهائي';
+    } else if (mode === 'hose') {
+      if (qtyLbl) qtyLbl.textContent = 'الكمية الجديدة بالأمتار *';
+      if (costLbl) costLbl.textContent = 'تكلفة المتر الواحد *';
+      if (sellLbl) sellLbl.textContent = 'تحديث سعر المتر المبدئي';
+      if (finalLbl) finalLbl.textContent = 'تحديث سعر المتر النهائي';
+    } else {
+      if (qtyLbl) qtyLbl.textContent = 'الكمية الجديدة *';
+      if (costLbl) costLbl.textContent = 'تكلفة القطعة في هذه الدفعة *';
+      if (sellLbl) sellLbl.textContent = 'تحديث السعر المبدئي (اختياري)';
+      if (finalLbl) finalLbl.textContent = 'تحديث السعر النهائي (اختياري)';
+    }
+
+    const latestBaseCost = getLatestBatchUnitCost(itemId);
+    costEl.value = latestBaseCost !== '' ? Number((latestBaseCost * factor).toFixed(2)) : '';
     sellEl.value = (item.sellPrice !== undefined && item.sellPrice !== null) ? item.sellPrice : '';
     finalEl.value = getItemFinalPrice(item);
   }
 
   function addBatchToExistingItem() {
     const itemId = document.getElementById('batch-add-item').value;
-    const qty = parseInt(document.getElementById('batch-add-qty').value) || 0;
-    const cost = parseFloat(document.getElementById('batch-add-cost').value);
+    const rawQty = parseFloat(document.getElementById('batch-add-qty').value) || 0;
+    const rawCost = parseFloat(document.getElementById('batch-add-cost').value);
     const newSellRaw = document.getElementById('batch-add-sell').value.trim();
 
-    if (!itemId || qty < 1 || isNaN(cost) || cost < 0) {
-      alert('يرجى اختيار الصنف وإدخال الكمية وتكلفة القطعة بشكل صحيح.');
+    if (!itemId || rawQty <= 0 || isNaN(rawCost) || rawCost < 0) {
+      alert('يرجى اختيار الصنف وإدخال الكمية والتكلفة بشكل صحيح.');
       return;
     }
 
     const item = db.items.find(i => i.id === itemId);
+    const factor = getItemFactor(item);
+    const qty = Math.round(rawQty * factor);
+    const cost = rawCost / factor;
+    if (qty < 1) {
+      alert('الكمية المدخلة أقل من أصغر وحدة مسموح بها.');
+      return;
+    }
+
     const sup = activeSupplierId ? db.suppliers.find(s => s.id === activeSupplierId) : null;
     const batchId = 'B-' + (db.batches.length + 1);
 
@@ -2346,15 +2522,28 @@
       else if (stock <= it.minAlert) status = '<span class="badge-low">قرب النفاد</span>';
 
       const bCount = activeBatchCounts[it.id] || 0;
+      const uMode = getItemUnitMode(it);
+      const modeBadge = uMode === 'set'
+        ? `<br><span style="background:#dbeafe;color:#1e40af;padding:1px 6px;border-radius:10px;font-size:11px;font-weight:700;">طقم (${getItemFactor(it)} قطع)</span>`
+        : (uMode === 'hose'
+          ? `<br><span style="background:#fef3c7;color:#92400e;padding:1px 6px;border-radius:10px;font-size:11px;font-weight:700;">خرطوم بالمتر</span>`
+          : '');
+      const priceUnitTag = uMode === 'set' ? ' (طقم)' : (uMode === 'hose' ? ' (متر)' : '');
+      const subUnitHint = uMode === 'set'
+        ? `<br><small style="color:#475569;">الفردة: <strong>${calcOptionSellPrice(it, 'single', 'sellPrice')} ج</strong></small>`
+        : (uMode === 'hose'
+          ? `<br><small style="color:#475569;">ربع: <strong>${calcOptionSellPrice(it, 'quarter', 'sellPrice')} ج</strong> | نص: <strong>${calcOptionSellPrice(it, 'half', 'sellPrice')} ج</strong></small>`
+          : '');
+
       rows.push(`
         <tr>
           <td><strong>${it.id}</strong></td>
-          <td>${it.name}</td>
+          <td>${it.name}${modeBadge}</td>
           <td>${it.brand}</td>
-          <td><strong>${stock}</strong></td>
+          <td>${formatSmartStock(it, stock)}</td>
           <td>
-            <div>مبدئي: <strong>${fmt(it.sellPrice)} ج</strong></div>
-            <small style="color:#0f766e; font-weight:700;">نهائي: ${fmt(getItemFinalPrice(it))} ج</small>
+            <div>مبدئي${priceUnitTag}: <strong>${fmt(it.sellPrice)} ج</strong></div>
+            <small style="color:#0f766e; font-weight:700;">نهائي${priceUnitTag}: ${fmt(getItemFinalPrice(it))} ج</small>${subUnitHint}
           </td>
           <td>${fmtSecret(val)}</td>
           <td>${status}</td>
@@ -2362,6 +2551,7 @@
             <button class="btn btn-outline btn-sm" onclick="viewItemBatches('${it.id}')">الدفعات (${bCount})</button>
             <button class="btn btn-outline btn-sm" onclick="changeItemSellPrice('${it.id}')">تعديل سعر البيع</button>
             ${setupOpen ? `<button class="btn btn-warning btn-sm" onclick="editItemNameInSetup('${it.id}')">تعديل الاسم</button>` : ''}
+            ${setupOpen ? `<button class="btn btn-danger btn-sm" onclick="deleteItemInSetup('${it.id}')">حذف الصنف</button>` : ''}
             <button class="btn btn-primary btn-sm" onclick="quickPrintItem('${it.id}')">طباعة QR</button>
           </td>
         </tr>
@@ -2396,6 +2586,68 @@
     saveDB();
     refreshAll();
     alert(`تم تحديث بيانات الصنف (${item.id}) إلى: ${item.name} (${item.brand}).`);
+  }
+
+  function deleteItemInSetup(itemId) {
+    if (!isSetupModeOpen()) {
+      alert('حذف الصنف متاح فقط أثناء فتح وضع التأسيس بالرقم السري.');
+      return;
+    }
+    const item = db.items.find(i => i.id === itemId);
+    if (!item) return;
+
+    const hasSales = db.sales.some(s => (s.lines || []).some(l => l.itemId === itemId));
+    const hasReturns = (db.returns || []).some(r => r.itemId === itemId);
+    if (hasSales || hasReturns) {
+      alert(`لا يمكن حذف الصنف (${item.name} — ${item.id}) لوجود فواتير مبيعات أو مرتجعات مسجلة عليه حفاظاً على سلامة السجلات والحسابات.`);
+      return;
+    }
+
+    const itemBatches = db.batches.filter(b => b.itemId === itemId);
+    const totalBatchCost = itemBatches.reduce((sum, b) => sum + ((Number(b.origQty) || 0) * (Number(b.unitCost) || 0)), 0);
+
+    if (!confirm(`تنبيه (وضع التأسيس): هل أنت متأكد من حذف الصنف (${item.name} — ${item.id}) نهائياً ومسح دفعاته المرتبطة به؟`)) {
+      return;
+    }
+
+    // Reverse supplier purchase totals linked to this item's batches if any
+    if (totalBatchCost > 0) {
+      const supTotals = Object.create(null);
+      itemBatches.forEach(b => {
+        if (b.supplierId) {
+          const val = (Number(b.origQty) || 0) * (Number(b.unitCost) || 0);
+          supTotals[b.supplierId] = (supTotals[b.supplierId] || 0) + val;
+        }
+      });
+      Object.keys(supTotals).forEach(supId => {
+        const sup = db.suppliers.find(s => s.id === supId);
+        if (sup) {
+          sup.totalPurchased = Math.max(0, (Number(sup.totalPurchased) || 0) - supTotals[supId]);
+        }
+      });
+      db.purchases = db.purchases.filter(p => p.itemId !== itemId);
+    }
+
+    db.batches = db.batches.filter(b => b.itemId !== itemId);
+    db.items = db.items.filter(i => i.id !== itemId);
+
+    const batchHidden = document.getElementById('batch-add-item');
+    if (batchHidden && batchHidden.value === itemId) {
+      batchHidden.value = '';
+      const batchSearch = document.getElementById('batch-add-item-search');
+      if (batchSearch) batchSearch.value = '';
+      onBatchAddItemSelected('');
+    }
+    const qrHidden = document.getElementById('qr-item-select');
+    if (qrHidden && qrHidden.value === itemId) {
+      qrHidden.value = '';
+      const qrSearch = document.getElementById('qr-item-search');
+      if (qrSearch) qrSearch.value = '';
+    }
+
+    saveDB();
+    refreshAll();
+    alert(`تم حذف الصنف (${item.name}) ودفعاته بنجاح.`);
   }
 
   function quickPrintItem(itemId) {
@@ -2711,22 +2963,158 @@
     `).join('');
   }
 
+  function closeSmartUnitPicker() {
+    const box = document.getElementById('smart-unit-picker-box');
+    if (box) {
+      box.style.display = 'none';
+      box.innerHTML = '';
+    }
+    const saleInp = document.getElementById('sale-search');
+    if (saleInp && document.getElementById('sec-sales')?.classList.contains('active')) {
+      setTimeout(() => saleInp.focus(), 20);
+    }
+  }
+
+  function showSmartUnitPicker(item) {
+    const box = document.getElementById('smart-unit-picker-box');
+    if (!box || !item) return;
+    const avail = getItemStock(item.id);
+    const mode = getItemUnitMode(item);
+
+    if (mode === 'set') {
+      const f = getItemFactor(item);
+      const fullPrice = calcOptionSellPrice(item, 'full', 'sellPrice');
+      const singlePrice = calcOptionSellPrice(item, 'single', 'sellPrice');
+      const canSellFull = avail >= f;
+      box.style.display = 'block';
+      box.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <div>
+            <strong style="color:#1e3a8a; font-size:14px;">اختر طريقة بيع الطقم: ${item.name} (${item.brand})</strong>
+            <div style="font-size:12px; color:#334155; margin-top:2px;">المتاح بالمخزن: ${formatSmartStock(item, avail)}</div>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="closeSmartUnitPicker()">✕ إلغاء</button>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary" ${!canSellFull ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : `onclick="confirmSmartOption('${item.id}', 'full', 1)"`}>
+            بيع الطقم كامل (${f} قطع) — <strong>${fullPrice} ج</strong>
+          </button>
+          <button type="button" class="btn btn-success" onclick="confirmSmartOption('${item.id}', 'single', 1)">
+            بيع فردة واحدة (1 من ${f}) — <strong>${singlePrice} ج</strong>
+          </button>
+        </div>
+      `;
+      return;
+    }
+
+    if (mode === 'hose') {
+      const qPrice = calcOptionSellPrice(item, 'quarter', 'sellPrice');
+      const hPrice = calcOptionSellPrice(item, 'half', 'sellPrice');
+      const mPrice = calcOptionSellPrice(item, 'meter', 'sellPrice');
+      const maxMeters = Math.floor(avail / 4);
+      box.style.display = 'block';
+      box.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <div>
+            <strong style="color:#1e3a8a; font-size:14px;">اختر مقاس الخرطوم: ${item.name} (${item.brand})</strong>
+            <div style="font-size:12px; color:#334155; margin-top:2px;">المتاح بالمخزن: ${formatSmartStock(item, avail)} | سعر المتر: <strong>${mPrice} ج</strong></div>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="closeSmartUnitPicker()">✕ إلغاء</button>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button type="button" class="btn btn-warning" ${avail < 1 ? 'disabled' : `onclick="confirmSmartOption('${item.id}', 'quarter', 1)"`}>
+            ربع متر (0.25 م) — <strong>${qPrice} ج</strong>
+          </button>
+          <button type="button" class="btn btn-primary" ${avail < 2 ? 'disabled' : `onclick="confirmSmartOption('${item.id}', 'half', 1)"`}>
+            نصف متر (0.50 م) — <strong>${hPrice} ج</strong>
+          </button>
+          <div style="display:inline-flex; align-items:center; gap:6px; background:#fff; padding:4px 8px; border-radius:6px; border:1px solid #cbd5e1;">
+            <label style="margin:0;">عدد الأمتار:</label>
+            <input type="number" id="smart-hose-meters-qty" value="1" min="1" max="${Math.max(1, maxMeters)}" style="width:70px;" />
+            <button type="button" class="btn btn-success btn-sm" ${avail < 4 ? 'disabled' : `onclick="confirmSmartOption('${item.id}', 'meter', parseInt(document.getElementById('smart-hose-meters-qty').value, 10) || 1)"`}>
+              إضافة بالأمتار (${mPrice} ج/متر)
+            </button>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  function getCartUsedBaseUnits(itemId) {
+    return saleCart
+      .filter(c => c.itemId === itemId)
+      .reduce((sum, c) => sum + ((Number(c.qty) || 0) * (Number(c.unitFactor) || 1)), 0);
+  }
+
+  function confirmSmartOption(itemId, optKey, countQty = 1) {
+    const item = db.items.find(i => i.id === itemId);
+    if (!item) return;
+    const avail = getItemStock(itemId);
+    const unitFactor = getOptionBaseUnits(item, optKey);
+    const addCount = Math.max(1, parseInt(countQty, 10) || 1);
+    const neededBase = addCount * unitFactor;
+    const alreadyInCartBase = getCartUsedBaseUnits(itemId);
+
+    if (alreadyInCartBase + neededBase > avail) {
+      alert(`الكمية المطلوبة تتجاوز المتاح بالمخزن (${formatSmartStock(item, avail)}).`);
+      return;
+    }
+
+    const unitSellPrice = calcOptionSellPrice(item, optKey, 'sellPrice');
+    const minFinalUnitPrice = calcOptionSellPrice(item, optKey, 'finalPrice');
+    const unitLabel = getOptionLabelAr(item, optKey);
+
+    const existing = saleCart.find(c => c.itemId === itemId && c.optKey === optKey);
+    if (existing) {
+      existing.qty += addCount;
+    } else {
+      saleCart.push({
+        itemId,
+        optKey,
+        unitFactor,
+        unitLabel,
+        qty: addCount,
+        sellPrice: unitSellPrice,
+        minFinalPrice: minFinalUnitPrice
+      });
+    }
+
+    closeSmartUnitPicker();
+    renderSaleCart();
+  }
+
   function addToSaleCart(itemId) {
     const item = db.items.find(i => i.id === itemId);
+    if (!item) return;
     const avail = getItemStock(itemId);
     if (avail <= 0) {
       alert(`الصنف "${item.name}" غير متوفر بالمخزن (الكمية 0).`);
       return;
     }
-    const existing = saleCart.find(c => c.itemId === itemId);
+
+    const mode = getItemUnitMode(item);
+    if (mode === 'set' || mode === 'hose') {
+      showSmartUnitPicker(item);
+      return;
+    }
+
+    const existing = saleCart.find(c => c.itemId === itemId && (!c.optKey || c.optKey === 'unit'));
     if (existing) {
-      if (existing.qty + 1 > avail) {
+      if (getCartUsedBaseUnits(itemId) + 1 > avail) {
         alert(`لا يمكن بيع كمية أكبر من المتاح (${avail} قطعة).`);
         return;
       }
       existing.qty += 1;
     } else {
-      saleCart.push({ itemId, qty: 1, sellPrice: item.sellPrice });
+      saleCart.push({
+        itemId,
+        optKey: 'unit',
+        unitFactor: 1,
+        unitLabel: 'قطعة',
+        qty: 1,
+        sellPrice: Math.ceil(Number(item.sellPrice) || 0),
+        minFinalPrice: Math.ceil(getItemFinalPrice(item))
+      });
     }
     renderSaleCart();
     const saleInp = document.getElementById('sale-search');
@@ -2738,16 +3126,20 @@
   }
 
   function updateCartQty(idx, val) {
-    const qty = parseInt(val) || 1;
-    const item = db.items.find(i => i.id === saleCart[idx].itemId);
+    const line = saleCart[idx];
+    if (!line) return;
+    const qty = Math.max(1, parseInt(val, 10) || 1);
+    const item = db.items.find(i => i.id === line.itemId);
     const avail = getItemStock(item.id);
-    if (qty > avail) {
-      alert(`الكمية المتاحة بالمخزن هي ${avail} فقط.`);
-      saleCart[idx].qty = avail;
-    } else if (qty < 1) {
-      saleCart[idx].qty = 1;
+    const factor = Number(line.unitFactor) || 1;
+    const otherBase = saleCart.reduce((s, c, i) => i === idx ? s : (c.itemId === line.itemId ? s + (c.qty * (Number(c.unitFactor) || 1)) : s), 0);
+    const maxAllowed = Math.max(1, Math.floor((avail - otherBase) / factor));
+
+    if (otherBase + qty * factor > avail) {
+      alert(`الكمية المتاحة بالمخزن لا تكفي. الحد الأقصى المتاح: ${maxAllowed}.`);
+      line.qty = maxAllowed;
     } else {
-      saleCart[idx].qty = qty;
+      line.qty = qty;
     }
     renderSaleCart();
   }
@@ -2756,10 +3148,11 @@
     const line = saleCart[idx];
     if (!line) return;
     const item = db.items.find(i => i.id === line.itemId);
-    const minFinal = getItemFinalPrice(item);
-    const nextPrice = parseFloat(val) || 0;
+    const minFinal = line.minFinalPrice !== undefined ? Number(line.minFinalPrice) : getItemFinalPrice(item);
+    const rawPrice = parseFloat(val) || 0;
+    const nextPrice = Math.ceil(rawPrice); // Prevent decimal fractions on invoice
     if (minFinal > 0 && nextPrice < minFinal - 0.001) {
-      alert(`لا يمكن النزول بسعر القطعة عن السعر النهائي المحدد للصنف (${fmt(minFinal)} ج).`);
+      alert(`لا يمكن النزول بسعر الوحدة عن السعر النهائي المحدد (${fmt(minFinal)} ج).`);
       line.sellPrice = minFinal;
       renderSaleCart();
       return;
@@ -2783,17 +3176,24 @@
     saleCart.forEach((line, idx) => {
       const item = db.items.find(i => i.id === line.itemId);
       const avail = getItemStock(item.id);
-      const fifo = simulateFIFO(item.id, line.qty);
+      const factor = Number(line.unitFactor) || 1;
+      const baseQtyNeeded = line.qty * factor;
+      const fifo = simulateFIFO(item.id, baseQtyNeeded);
+      const lineMinFinal = line.minFinalPrice !== undefined ? Number(line.minFinalPrice) : calcOptionSellPrice(item, line.optKey || 'unit', 'finalPrice');
+      const lineInitPrice = calcOptionSellPrice(item, line.optKey || 'unit', 'sellPrice');
+      const maxLineQty = Math.max(1, Math.floor(avail / factor));
+
       tbody.innerHTML += `
         <tr>
           <td><strong>${item.name}</strong><br><small style="color:var(--muted)">${item.brand}</small></td>
-          <td>${avail}</td>
-          <td><input type="number" value="${line.qty}" min="1" max="${avail}" style="width:65px;" onchange="updateCartQty(${idx}, this.value)" /></td>
+          <td>${formatSmartStock(item, avail)}</td>
+          <td><span class="badge-ok">${line.unitLabel || 'قطعة'}</span></td>
+          <td><input type="number" value="${line.qty}" min="1" max="${maxLineQty}" style="width:65px;" onchange="updateCartQty(${idx}, this.value)" /></td>
           <td style="white-space:nowrap;">
-            <div>مبدئي: <strong>${fmt(item.sellPrice)} ج</strong></div>
-            <small style="color:#0f766e; font-weight:700;">نهائي: ${fmt(getItemFinalPrice(item))} ج</small>
+            <div>مبدئي: <strong>${lineInitPrice} ج</strong></div>
+            <small style="color:#0f766e; font-weight:700;">نهائي: ${lineMinFinal} ج</small>
           </td>
-          <td><input type="number" value="${line.sellPrice}" min="${getItemFinalPrice(item)}" style="width:90px;" onchange="updateCartPrice(${idx}, this.value)" /></td>
+          <td><input type="number" value="${line.sellPrice}" min="${lineMinFinal}" step="1" style="width:90px;" onchange="updateCartPrice(${idx}, this.value)" /></td>
           <td><strong>${fmt(line.qty * line.sellPrice)}</strong></td>
           <td style="color:var(--muted);">${fmt(fifo.totalCost)}</td>
           <td><button class="btn btn-danger btn-sm" onclick="removeCartItem(${idx})">✕</button></td>
@@ -2807,7 +3207,7 @@
     let floorTotal = 0;
     saleCart.forEach(line => {
       const item = db.items.find(i => i.id === line.itemId);
-      const minUnit = getItemFinalPrice(item);
+      const minUnit = line.minFinalPrice !== undefined ? Number(line.minFinalPrice) : getItemFinalPrice(item);
       const effectiveUnit = Math.max(minUnit, Number(line.sellPrice) || 0);
       floorTotal += line.qty * effectiveUnit;
     });
@@ -2819,7 +3219,8 @@
     let totalCOGS = 0;
     saleCart.forEach(line => {
       subtotal += line.qty * line.sellPrice;
-      totalCOGS += simulateFIFO(line.itemId, line.qty).totalCost;
+      const baseQtyNeeded = line.qty * (Number(line.unitFactor) || 1);
+      totalCOGS += simulateFIFO(line.itemId, baseQtyNeeded).totalCost;
     });
 
     const dType = document.getElementById('sale-discount-type').value;
@@ -2874,7 +3275,7 @@
 
     for (const l of saleCart) {
       const it = db.items.find(i => i.id === l.itemId);
-      const minUnit = getItemFinalPrice(it);
+      const minUnit = l.minFinalPrice !== undefined ? Number(l.minFinalPrice) : getItemFinalPrice(it);
       if (minUnit > 0 && (Number(l.sellPrice) || 0) < minUnit - 0.001) {
         alert(`سعر الصنف (${it ? it.name : l.itemId}) أقل من السعر النهائي المحدد (${fmt(minUnit)} ج).`);
         return;
@@ -2924,7 +3325,9 @@
     let totalCOGS = 0;
     const invoiceLines = [];
     for (const line of saleCart) {
-      const sim = simulateFIFO(line.itemId, line.qty);
+      const factor = Number(line.unitFactor) || 1;
+      const baseQtyNeeded = line.qty * factor;
+      const sim = simulateFIFO(line.itemId, baseQtyNeeded);
       if (sim.shortage > 0) {
         alert('خطأ: الكمية المتاحة تغيرت ولم تعد كافية.');
         return;
@@ -2937,6 +3340,8 @@
       invoiceLines.push({
         itemId: line.itemId,
         qty: line.qty,
+        unitFactor: factor,
+        unitLabel: line.unitLabel || 'قطعة',
         sellPrice: line.sellPrice,
         cogs: sim.totalCost,
         allocations: sim.allocations
@@ -3458,8 +3863,9 @@
     let printRows = '';
     s.lines.forEach((l, idx) => {
       const it = db.items.find(i => i.id === l.itemId);
-      const itemName = it ? `${it.name} (${it.brand})` : l.itemId;
-      modalHtml += `<tr><td>${it ? it.name : l.itemId}</td><td>${l.qty}</td><td>${fmt(l.sellPrice)}</td><td>${fmt(l.cogs)}</td><td>${fmt(l.qty * l.sellPrice - l.cogs)}</td></tr>`;
+      const unitTag = l.unitLabel ? ` [${l.unitLabel}]` : '';
+      const itemName = it ? `${it.name} (${it.brand})${unitTag}` : `${l.itemId}${unitTag}`;
+      modalHtml += `<tr><td>${it ? it.name : l.itemId}${unitTag}</td><td>${l.qty}</td><td>${fmt(l.sellPrice)}</td><td>${fmt(l.cogs)}</td><td>${fmt(l.qty * l.sellPrice - l.cogs)}</td></tr>`;
       printRows += `<tr><td>${idx + 1}</td><td>${itemName}</td><td>${l.qty}</td><td>${fmt(l.sellPrice)} ج</td><td><strong>${fmt(l.qty * l.sellPrice)} ج</strong></td></tr>`;
     });
     modalHtml += `</tbody></table><p style="margin-top:10px;"><strong>الخصم:</strong> ${fmt(s.discount)} ج | <strong>الصافي:</strong> ${fmt(s.netTotal)} ج</p>`;
@@ -3942,8 +4348,9 @@
         const itemName = it ? it.name : (l.itemName || l.itemId);
         const itemBrand = it && it.brand ? it.brand : '-';
         const qty = Number(l.qty) || 0;
+        const uTag = l.unitLabel ? ` (${l.unitLabel})` : '';
         return `<div style="padding:2px 0; border-bottom:1px dashed #e2e8f0;">
-          <strong>${itemName}</strong> | الماركة: <span style="color:#1e40af; font-weight:600;">${itemBrand}</span> | العدد: <strong>${qty}</strong>
+          <strong>${itemName}${uTag}</strong> | الماركة: <span style="color:#1e40af; font-weight:600;">${itemBrand}</span> | العدد: <strong>${qty}</strong>
         </div>`;
       }).join('') || '-';
       tableHtml += `<tr>
@@ -5126,13 +5533,16 @@
       const diffColor = diff === 0 ? 'inherit' : (diff > 0 ? 'var(--success)' : 'var(--danger)');
       const rowBg = hasDraft ? (diff !== 0 ? 'background:#fffbeb;' : 'background:#f0fdf4;') : '';
 
+      const unitHint = getItemUnitMode(it) === 'set'
+        ? ' <small style="color:var(--muted);">(بالفردة)</small>'
+        : (getItemUnitMode(it) === 'hose' ? ' <small style="color:var(--muted);">(بالربع متر)</small>' : '');
       rows.push(`
         <tr style="${rowBg}">
           <td><strong>${it.id}</strong></td>
           <td><strong>${it.name}</strong></td>
           <td>${it.brand}</td>
-          <td>${sysQty}</td>
-          <td><input type="number" id="st-act-${it.id}" value="${actQty}" min="0" style="width:85px;" oninput="updateStockDiff('${it.id}', ${sysQty})" /></td>
+          <td>${formatSmartStock(it, sysQty)}</td>
+          <td><input type="number" id="st-act-${it.id}" value="${actQty}" min="0" style="width:85px;" oninput="updateStockDiff('${it.id}', ${sysQty})" />${unitHint}</td>
           <td id="st-diff-${it.id}" style="font-weight:700; color:${diffColor};">${diffText}</td>
         </tr>
       `);
@@ -6048,7 +6458,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v44.html';
+    return 'maarad-el-batal-v45.html';
   }
 
   function downloadWin7Shortcut() {
