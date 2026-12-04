@@ -1897,6 +1897,63 @@
     refreshAll();
   }
 
+  function nextSequenceId(prefix, minStart, candidateLists) {
+    let maxNum = Number(minStart) || 0;
+    const re = new RegExp('^' + prefix + '-(\\d+)$', 'i');
+    const scan = (val) => {
+      if (!val) return;
+      const m = String(val).match(re);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (!isNaN(n) && n > maxNum) maxNum = n;
+      }
+    };
+    (candidateLists || []).forEach(list => {
+      if (!Array.isArray(list)) return;
+      list.forEach(entry => {
+        if (typeof entry === 'string') scan(entry);
+        else if (entry && typeof entry === 'object') {
+          scan(entry.id);
+          scan(entry.customerId);
+          scan(entry.supplierId);
+          scan(entry.itemId);
+          scan(entry.batchId);
+        }
+      });
+    });
+    return prefix + '-' + (maxNum + 1);
+  }
+
+  function nextCustomerId() {
+    const saleCustIds = (db.sales || []).map(s => s.customerId);
+    const retCustIds = (db.returns || []).map(r => r.customerId);
+    return nextSequenceId('C', 0, [db.customers, saleCustIds, retCustIds]);
+  }
+
+  function nextSupplierId() {
+    const purSupIds = (db.purchases || []).map(p => p.supplierId);
+    const batchSupIds = (db.batches || []).map(b => b.supplierId);
+    const discSupIds = (db.supplierDiscounts || []).map(d => d.supplierId);
+    const retSupIds = (db.returns || []).map(r => r.supplierId);
+    return nextSequenceId('S', 0, [db.suppliers, purSupIds, batchSupIds, discSupIds, retSupIds]);
+  }
+
+  function nextInvoiceId() {
+    return nextSequenceId('INV', 1000, [db.sales]);
+  }
+
+  function nextPurchaseId() {
+    return nextSequenceId('PUR', 100, [db.purchases]);
+  }
+
+  function nextReturnId() {
+    return nextSequenceId('RET', 100, [db.returns]);
+  }
+
+  function nextBatchId() {
+    return nextSequenceId('B', 0, [db.batches]);
+  }
+
   function todayStr(d = new Date()) {
     const yyyy = d.getFullYear();
     const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -2063,7 +2120,7 @@
     if (!sup) return;
     const total = qty * unitCost;
     sup.totalPurchased += total;
-    const purId = 'PUR-' + (101 + db.purchases.length);
+    const purId = nextPurchaseId();
     db.purchases.unshift({
       id: purId,
       date: todayStr(),
@@ -2241,32 +2298,15 @@
     const baseAlert = Math.round(rawAlert * factor);
     const baseUnitCost = cost / factor;
 
-    let maxItemNum = 1000;
-    const scanMaxId = (rawId) => {
-      const m = String(rawId || '').match(/^ITM-(\d+)$/i);
-      if (m) {
-        const num = parseInt(m[1], 10);
-        if (!isNaN(num) && num > maxItemNum) maxItemNum = num;
-      }
-    };
-    (db.items || []).forEach(it => scanMaxId(it.id));
-    (db.batches || []).forEach(b => scanMaxId(b.itemId));
-    (db.purchases || []).forEach(p => scanMaxId(p.itemId));
-    (db.returns || []).forEach(r => scanMaxId(r.itemId));
-    (db.sales || []).forEach(s => (s.lines || []).forEach(l => scanMaxId(l.itemId)));
-    const code = 'ITM-' + (maxItemNum + 1);
+    const saleLinesFlat = (db.sales || []).reduce((acc, s) => acc.concat(s.lines || []), []);
+    const code = nextSequenceId('ITM', 1000, [db.items, db.batches, db.purchases, db.returns, saleLinesFlat]);
     const itemObj = { id: code, name, brand, sellPrice: price, finalPrice, minAlert: baseAlert, unitMode };
     if (unitMode === 'set') itemObj.setSize = setSize;
     db.items.push(itemObj);
 
     if (baseQty > 0) {
       const sup = activeSupplierId ? db.suppliers.find(s => s.id === activeSupplierId) : null;
-      let maxBNum1 = 0;
-      (db.batches || []).forEach(b => {
-        const m = String(b.id || '').match(/^B-(\d+)$/i);
-        if (m) maxBNum1 = Math.max(maxBNum1, parseInt(m[1], 10) || 0);
-      });
-      const batchId = 'B-' + (maxBNum1 + 1);
+      const batchId = nextBatchId();
       db.batches.push({
         id: batchId,
         itemId: code,
@@ -2371,12 +2411,7 @@
     }
 
     const sup = activeSupplierId ? db.suppliers.find(s => s.id === activeSupplierId) : null;
-    let maxBNum2 = 0;
-    (db.batches || []).forEach(b => {
-      const m = String(b.id || '').match(/^B-(\d+)$/i);
-      if (m) maxBNum2 = Math.max(maxBNum2, parseInt(m[1], 10) || 0);
-    });
-    const batchId = 'B-' + (maxBNum2 + 1);
+    const batchId = nextBatchId();
 
     db.batches.push({
       id: batchId,
@@ -3305,7 +3340,7 @@
     if (custNameInput) {
       customer = db.customers.find(c => c.name === custNameInput);
       if (!customer) {
-        customer = { id: 'C-' + (db.customers.length + 1), name: custNameInput, phone: '', totalBought: 0, totalPaid: 0 };
+        customer = { id: nextCustomerId(), name: custNameInput, phone: '', totalBought: 0, totalPaid: 0 };
         db.customers.push(customer);
       }
       customer.totalBought += netTotal;
@@ -3338,7 +3373,7 @@
       });
     }
 
-    const invId = 'INV-' + (1001 + db.sales.length);
+    const invId = nextInvoiceId();
     const saleRecord = {
       id: invId,
       date: todayStr(),
@@ -3632,7 +3667,7 @@
     if (custNameInput) {
       customer = db.customers.find(c => c.name === custNameInput);
       if (!customer) {
-        customer = { id: 'C-' + (db.customers.length + 1), name: custNameInput, phone: '', totalBought: 0, totalPaid: 0 };
+        customer = { id: nextCustomerId(), name: custNameInput, phone: '', totalBought: 0, totalPaid: 0 };
         db.customers.push(customer);
       }
       customer.totalBought += netTotal;
@@ -4033,7 +4068,7 @@
     if (!name) return;
 
     const openDebt = (isSetupModeOpen() && openDebtRaw > 0) ? openDebtRaw : 0;
-    const custId = 'C-' + (db.customers.length + 1);
+    const custId = nextCustomerId();
     db.customers.push({
       id: custId,
       name,
@@ -4386,7 +4421,7 @@
 
     const openDebt = (isSetupModeOpen() && openDebtRaw > 0) ? openDebtRaw : 0;
     db.suppliers.push({
-      id: 'S-' + (db.suppliers.length + 1),
+      id: nextSupplierId(),
       name,
       phone,
       openingDebt: openDebt,
@@ -4790,7 +4825,7 @@
     if (latestBatch) {
       latestBatch.remQty += qty;
     } else {
-      db.batches.push({ id: 'B-' + (db.batches.length + 1), itemId, date: todayStr(), origQty: qty, remQty: qty, unitCost: price, source: 'مرتجع عميل' });
+      db.batches.push({ id: nextBatchId(), itemId, date: todayStr(), origQty: qty, remQty: qty, unitCost: price, source: 'مرتجع عميل' });
     }
 
     let partyName = 'عميل نقدي';
@@ -4808,7 +4843,7 @@
     }
 
     db.returns.unshift({
-      id: 'RET-' + (101 + db.returns.length),
+      id: nextReturnId(),
       date: todayStr(),
       type: 'مرتجع عميل',
       customerId: custId || null,
@@ -4845,7 +4880,7 @@
     sup.totalPurchased -= sim.totalCost;
 
     db.returns.unshift({
-      id: 'RET-' + (101 + db.returns.length),
+      id: nextReturnId(),
       date: todayStr(),
       type: 'مرتجع لمورد',
       supplierId: supId,
@@ -5586,7 +5621,7 @@
         const lastB = db.batches.filter(b => b.itemId === it.id).pop();
         const cost = lastB ? lastB.unitCost : 0;
         db.batches.push({
-          id: 'B-' + (db.batches.length + 1),
+          id: nextBatchId(),
           itemId: it.id,
           date: todayStr(),
           origQty: addQty,
@@ -6438,7 +6473,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v48.html';
+    return 'maarad-el-batal-v50.html';
   }
 
   function downloadWin7Shortcut() {
