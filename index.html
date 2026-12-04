@@ -502,24 +502,13 @@
     <!-- 1. DASHBOARD -->
     <section id="sec-dashboard" class="section active">
       <div class="grid-4" id="dash-kpis"></div>
-      <div class="grid-2">
-        <div class="card">
-          <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span> تنبيهات نواقص المخزون</h3>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>الكود</th><th>الصنف</th><th>الماركة</th><th>المتاح</th><th>حد التنبيه</th></tr></thead>
-              <tbody id="dash-low-stock"></tbody>
-            </table>
-          </div>
-        </div>
-        <div class="card">
-          <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg></span> أرصدة الخزنة ووسائل التحصيل</h3>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>الوسيلة</th><th>الرصيد الحالي</th></tr></thead>
-              <tbody id="dash-wallets"></tbody>
-            </table>
-          </div>
+      <div class="card" style="margin-bottom:20px;">
+        <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg></span> أرصدة الخزنة ووسائل التحصيل</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>الوسيلة</th><th>الرصيد الحالي</th></tr></thead>
+            <tbody id="dash-wallets"></tbody>
+          </table>
         </div>
       </div>
       <div class="card">
@@ -2252,14 +2241,32 @@
     const baseAlert = Math.round(rawAlert * factor);
     const baseUnitCost = cost / factor;
 
-    const code = 'ITM-' + (1001 + db.items.length);
+    let maxItemNum = 1000;
+    const scanMaxId = (rawId) => {
+      const m = String(rawId || '').match(/^ITM-(\d+)$/i);
+      if (m) {
+        const num = parseInt(m[1], 10);
+        if (!isNaN(num) && num > maxItemNum) maxItemNum = num;
+      }
+    };
+    (db.items || []).forEach(it => scanMaxId(it.id));
+    (db.batches || []).forEach(b => scanMaxId(b.itemId));
+    (db.purchases || []).forEach(p => scanMaxId(p.itemId));
+    (db.returns || []).forEach(r => scanMaxId(r.itemId));
+    (db.sales || []).forEach(s => (s.lines || []).forEach(l => scanMaxId(l.itemId)));
+    const code = 'ITM-' + (maxItemNum + 1);
     const itemObj = { id: code, name, brand, sellPrice: price, finalPrice, minAlert: baseAlert, unitMode };
     if (unitMode === 'set') itemObj.setSize = setSize;
     db.items.push(itemObj);
 
     if (baseQty > 0) {
       const sup = activeSupplierId ? db.suppliers.find(s => s.id === activeSupplierId) : null;
-      const batchId = 'B-' + (db.batches.length + 1);
+      let maxBNum1 = 0;
+      (db.batches || []).forEach(b => {
+        const m = String(b.id || '').match(/^B-(\d+)$/i);
+        if (m) maxBNum1 = Math.max(maxBNum1, parseInt(m[1], 10) || 0);
+      });
+      const batchId = 'B-' + (maxBNum1 + 1);
       db.batches.push({
         id: batchId,
         itemId: code,
@@ -2364,7 +2371,12 @@
     }
 
     const sup = activeSupplierId ? db.suppliers.find(s => s.id === activeSupplierId) : null;
-    const batchId = 'B-' + (db.batches.length + 1);
+    let maxBNum2 = 0;
+    (db.batches || []).forEach(b => {
+      const m = String(b.id || '').match(/^B-(\d+)$/i);
+      if (m) maxBNum2 = Math.max(maxBNum2, parseInt(m[1], 10) || 0);
+    });
+    const batchId = 'B-' + (maxBNum2 + 1);
 
     db.batches.push({
       id: batchId,
@@ -3147,17 +3159,9 @@
   function updateCartPrice(idx, val) {
     const line = saleCart[idx];
     if (!line) return;
-    const item = db.items.find(i => i.id === line.itemId);
-    const minFinal = line.minFinalPrice !== undefined ? Number(line.minFinalPrice) : getItemFinalPrice(item);
-    const rawPrice = parseFloat(val) || 0;
-    const nextPrice = Math.ceil(rawPrice); // Prevent decimal fractions on invoice
-    if (minFinal > 0 && nextPrice < minFinal - 0.001) {
-      alert(`لا يمكن النزول بسعر الوحدة عن السعر النهائي المحدد (${fmt(minFinal)} ج).`);
-      line.sellPrice = minFinal;
-      renderSaleCart();
-      return;
-    }
-    line.sellPrice = nextPrice;
+    const rawPrice = parseFloat(val);
+    const cleanRaw = isNaN(rawPrice) ? 0 : Math.max(0, rawPrice);
+    line.sellPrice = Math.ceil(cleanRaw); // Prevent decimal fractions on invoice
     renderSaleCart();
   }
 
@@ -3193,7 +3197,7 @@
             <div>مبدئي: <strong>${lineInitPrice} ج</strong></div>
             <small style="color:#0f766e; font-weight:700;">نهائي: ${lineMinFinal} ج</small>
           </td>
-          <td><input type="number" value="${line.sellPrice}" min="${lineMinFinal}" step="1" style="width:90px;" onchange="updateCartPrice(${idx}, this.value)" /></td>
+          <td><input type="number" value="${line.sellPrice}" min="0" step="1" style="width:90px;" onchange="updateCartPrice(${idx}, this.value)" /></td>
           <td><strong>${fmt(line.qty * line.sellPrice)}</strong></td>
           <td style="color:var(--muted);">${fmt(fifo.totalCost)}</td>
           <td><button class="btn btn-danger btn-sm" onclick="removeCartItem(${idx})">✕</button></td>
@@ -3273,25 +3277,11 @@
   function submitSale() {
     if (!saleCart.length) { alert('الفاتورة فارغة!'); return; }
 
-    for (const l of saleCart) {
-      const it = db.items.find(i => i.id === l.itemId);
-      const minUnit = l.minFinalPrice !== undefined ? Number(l.minFinalPrice) : getItemFinalPrice(it);
-      if (minUnit > 0 && (Number(l.sellPrice) || 0) < minUnit - 0.001) {
-        alert(`سعر الصنف (${it ? it.name : l.itemId}) أقل من السعر النهائي المحدد (${fmt(minUnit)} ج).`);
-        return;
-      }
-    }
-
     const subtotal = saleCart.reduce((s, l) => s + l.qty * l.sellPrice, 0);
     const dType = document.getElementById('sale-discount-type').value;
     const dVal = parseFloat(document.getElementById('sale-discount-val').value) || 0;
     const discount = dType === 'percent' ? (subtotal * dVal / 100) : dVal;
     const netTotal = Math.max(0, subtotal - discount);
-    const finalFloor = getSaleFinalPriceFloor();
-    if (finalFloor > 0 && netTotal < finalFloor - 0.01) {
-      alert(`لا يمكن اعتماد الفاتورة لأن الصافي بعد الخصم (${fmt(netTotal)} ج) أقل من السعر النهائي المحدد للأصناف (${fmt(finalFloor)} ج).`);
-      return;
-    }
 
     const cash = parseFloat(document.getElementById('pay-cash').value) || 0;
     const vfcash = parseFloat(document.getElementById('pay-vfcash').value) || 0;
@@ -3561,24 +3551,9 @@
     const vfcash = parseFloat(document.getElementById('edit-pay-vf')?.value) || 0;
     const instapay = parseFloat(document.getElementById('edit-pay-ip')?.value) || 0;
 
-    let editFinalFloor = 0;
-    for (const l of editSaleDraftLines) {
-      const it = db.items.find(i => i.id === l.itemId);
-      const minUnit = getItemFinalPrice(it);
-      if (minUnit > 0 && (Number(l.sellPrice) || 0) < minUnit - 0.001) {
-        alert(`سعر الصنف (${it ? it.name : l.itemId}) أقل من السعر النهائي المحدد (${fmt(minUnit)} ج).`);
-        return;
-      }
-      editFinalFloor += (Number(l.qty) || 0) * Math.max(minUnit, Number(l.sellPrice) || 0);
-    }
-
     const subtotal = editSaleDraftLines.reduce((s, l) => s + l.qty * l.sellPrice, 0);
     const discount = dType === 'percent' ? (subtotal * dVal / 100) : dVal;
     const netTotal = Math.max(0, subtotal - discount);
-    if (editFinalFloor > 0 && netTotal < editFinalFloor - 0.01) {
-      alert(`لا يمكن اعتماد التعديل لأن الصافي بعد الخصم (${fmt(netTotal)} ج) أقل من السعر النهائي المحدد للأصناف (${fmt(editFinalFloor)} ج).`);
-      return;
-    }
     const paidSum = cash + vfcash + instapay;
 
     if (paidSum > netTotal + 0.01) {
@@ -5067,17 +5042,6 @@
       <div class="card" style="border-top:3px solid var(--danger);"><div class="kpi-title"><span class="ico"><svg viewBox="0 0 24 24"><path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg></span> إجمالي المستحق للموردين (عليّ)</div><div class="kpi-val" style="color:var(--danger);">${fmtSecret(supDebts)}</div><div class="kpi-sub">إجمالي رصيد الموردين المتبقي</div></div>
     `;
 
-    const lowBody = document.getElementById('dash-low-stock');
-    const lowRows = [];
-    for (let idx = 0; idx < db.items.length; idx++) {
-      const i = db.items[idx];
-      const stQty = dashStockMap[i.id] || 0;
-      if (stQty <= i.minAlert) {
-        lowRows.push(`<tr><td>${i.id}</td><td><strong>${i.name}</strong></td><td>${i.brand}</td><td style="color:var(--danger); font-weight:700;">${stQty}</td><td>${i.minAlert}</td></tr>`);
-      }
-    }
-    lowBody.innerHTML = lowRows.join('');
-
     document.getElementById('dash-wallets').innerHTML = `
       <tr><td><span class="ico"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/></svg></span> كاش (الخزنة)</td><td><strong>${fmtSecret(db.wallets.cash)}</strong></td></tr>
       <tr><td><span class="ico"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></span> Vodafone Cash</td><td><strong>${fmtSecret(db.wallets.vfcash)}</strong></td></tr>
@@ -6474,7 +6438,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v45.html';
+    return 'maarad-el-batal-v48.html';
   }
 
   function downloadWin7Shortcut() {
