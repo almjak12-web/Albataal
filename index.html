@@ -547,7 +547,6 @@
                   <th>مبدئي / نهائي</th>
                   <th>سعر الوحدة</th>
                   <th>الإجمالي</th>
-                  <th>التكلفة (FIFO)</th>
                   <th>حذف</th>
                 </tr>
               </thead>
@@ -593,12 +592,8 @@
             <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:16px; color:var(--primary);">
               <span>الصافي المطلوب:</span><strong id="sale-net-total">0.00 ج</strong>
             </div>
-            <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--muted);">
-              <span>تكلفة البضاعة (FIFO):</span><span id="sale-cogs-preview">0.00 ج</span>
-            </div>
-            <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--success); font-weight:700; margin-top:4px;">
-              <span>صافي ربح الفاتورة:</span><span id="sale-profit-preview">0.00 ج</span>
-            </div>
+
+
           </div>
 
           <h4 style="margin:10px 0 6px;">تقسيم طرق الدفع</h4>
@@ -1343,10 +1338,21 @@
         </div>
         <div class="form-group" style="margin-bottom:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <label>المبلغ (جنيه) *</label>
+            <label>المبلغ المحصّل فعلياً (جنيه)</label>
             <button type="button" class="btn btn-outline btn-sm" onclick="fillFullRemainingPayment()">سداد كامل المتبقي</button>
           </div>
-          <input type="number" id="pay-modal-amount" min="0.01" step="any" placeholder="أدخل المبلغ..." style="margin-top:4px;font-size:15px;font-weight:700;" />
+          <input type="number" id="pay-modal-amount" min="0" step="any" placeholder="أدخل المبلغ المحصّل..." style="margin-top:4px;font-size:15px;font-weight:700;" oninput="updateSettlementPreview()" />
+        </div>
+        <div id="pay-modal-cust-discount-wrap" style="display:none; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px; margin-bottom:12px;">
+          <div class="form-group" style="margin-bottom:8px;">
+            <label style="color:#92400e;">خصم عند السداد / تسوية حساب (جنيه) — يُخصم من المديونية والربح بدون عجز درج</label>
+            <input type="number" id="pay-modal-discount" min="0" step="any" value="0" placeholder="0" oninput="updateSettlementPreview()" />
+          </div>
+          <div class="form-group" style="margin-bottom:6px;">
+            <label style="color:#92400e;">ملاحظة / سبب الخصم (اختياري)</label>
+            <input type="text" id="pay-modal-discount-note" placeholder="مثال: خصم تسوية عند السداد" />
+          </div>
+          <div id="pay-modal-settlement-summary" style="font-size:12px; color:#78350f; font-weight:700;"></div>
         </div>
         <div id="pay-modal-warning" class="alert alert-danger" style="display:none;"></div>
         <button type="button" class="btn btn-success" style="width:100%;justify-content:center;padding:11px;" onclick="confirmPaymentModal()">
@@ -1754,12 +1760,12 @@
 
     // Daily Gross Profit (sales profit only, NO expenses deducted)
     const dailySales = validSales.filter(s => s.date === today);
-    const dailyProfit = dailySales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) + (Array.isArray(db.supplierDiscounts) ? db.supplierDiscounts.filter(d => d.date === today).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0);
+    const dailyProfit = dailySales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) + (Array.isArray(db.supplierDiscounts) ? db.supplierDiscounts.filter(d => d.date === today).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0) - (Array.isArray(db.customerDiscounts) ? db.customerDiscounts.filter(d => d.date === today).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0);
     const dailySalesTotal = dailySales.reduce((sum, s) => sum + (Number(s.netTotal) || 0), 0);
 
     // Monthly Gross Profit (sales profit of current month only, NO expenses deducted)
     const monthlySales = validSales.filter(s => (s.date || '').startsWith(curMonth));
-    const monthlyGrossProfit = monthlySales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) + (Array.isArray(db.supplierDiscounts) ? db.supplierDiscounts.filter(d => (d.date || '').startsWith(curMonth)).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0);
+    const monthlyGrossProfit = monthlySales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) + (Array.isArray(db.supplierDiscounts) ? db.supplierDiscounts.filter(d => (d.date || '').startsWith(curMonth)).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0) - (Array.isArray(db.customerDiscounts) ? db.customerDiscounts.filter(d => (d.date || '').startsWith(curMonth)).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0);
     const monthlySalesTotal = monthlySales.reduce((sum, s) => sum + (Number(s.netTotal) || 0), 0);
     const monthlyExpenses = db.expenses
       .filter(e => (e.date || '').startsWith(curMonth))
@@ -1777,8 +1783,13 @@
     const totalSupDisc = allSupDiscs
       .reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
 
-    // All-time Cumulative Gross & Net Profit (includes supplier purchase discounts as store profit)
-    const totalGrossProfit = validSales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) + totalSupDisc;
+    const allCustDiscs = Array.isArray(db.customerDiscounts) ? db.customerDiscounts : [];
+    const dailyCustDisc = allCustDiscs.filter(d => d.date === today).reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+    const monthlyCustDisc = allCustDiscs.filter(d => (d.date || '').startsWith(curMonth)).reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+    const totalCustDisc = allCustDiscs.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+
+    // All-time Cumulative Gross & Net Profit (includes supplier purchase discounts as store profit, and deducts customer settlement discounts)
+    const totalGrossProfit = validSales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) + totalSupDisc - totalCustDisc;
     const totalSalesTotal = validSales.reduce((sum, s) => sum + (Number(s.netTotal) || 0), 0);
     const totalExpenses = db.expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
     const totalNetProfit = totalGrossProfit - totalExpenses;
@@ -3240,7 +3251,6 @@
           </td>
           <td><input type="number" value="${line.sellPrice}" min="0" step="1" style="width:90px;" onchange="updateCartPrice(${idx}, this.value)" /></td>
           <td><strong>${fmt(line.qty * line.sellPrice)}</strong></td>
-          <td style="color:var(--muted);">${fmt(fifo.totalCost)}</td>
           <td><button class="btn btn-danger btn-sm" onclick="removeCartItem(${idx})">✕</button></td>
         </tr>
       `;
@@ -3276,8 +3286,10 @@
 
     document.getElementById('sale-subtotal').textContent = fmt(subtotal) + ' ج';
     document.getElementById('sale-net-total').textContent = fmt(netTotal) + ' ج';
-    document.getElementById('sale-cogs-preview').textContent = fmt(totalCOGS) + ' ج';
-    document.getElementById('sale-profit-preview').textContent = fmt(profit) + ' ج';
+    const cogsPrevEl = document.getElementById('sale-cogs-preview');
+    if (cogsPrevEl) cogsPrevEl.textContent = fmt(totalCOGS) + ' ج';
+    const profPrevEl = document.getElementById('sale-profit-preview');
+    if (profPrevEl) profPrevEl.textContent = fmt(profit) + ' ج';
 
     const warnBox = document.getElementById('sale-cost-warning');
     warnBox.style.display = (saleCart.length > 0 && netTotal < totalCOGS) ? 'block' : 'none';
@@ -4125,14 +4137,34 @@
     document.getElementById('pay-modal-amount').value = ctx.remaining > 0 ? Number(ctx.remaining.toFixed(2)) : '';
     document.getElementById('pay-modal-warning').style.display = 'none';
 
+    const discWrap = document.getElementById('pay-modal-cust-discount-wrap');
+    const discInp = document.getElementById('pay-modal-discount');
+    const discNoteInp = document.getElementById('pay-modal-discount-note');
+    if (discInp) discInp.value = 0;
+    if (discNoteInp) discNoteInp.value = '';
+    if (discWrap) {
+      discWrap.style.display = ctx.mode === 'customer' ? 'block' : 'none';
+    }
+
     ['cash', 'vfcash', 'instapay'].forEach(m => {
       const balEl = document.getElementById('pay-bal-' + m);
       if (balEl) balEl.textContent = `متاح: ${fmtSecret(db.wallets[m])}`;
     });
 
     selectPayMethod('cash');
+    updateSettlementPreview();
     document.getElementById('payment-modal-backdrop').classList.add('open');
     setTimeout(() => document.getElementById('pay-modal-amount')?.focus(), 60);
+  }
+
+  function updateSettlementPreview() {
+    const sumEl = document.getElementById('pay-modal-settlement-summary');
+    if (!sumEl || !pendingPaymentCtx || pendingPaymentCtx.mode !== 'customer') return;
+    const paidAmt = Math.max(0, parseFloat(document.getElementById('pay-modal-amount')?.value) || 0);
+    const discAmt = Math.max(0, parseFloat(document.getElementById('pay-modal-discount')?.value) || 0);
+    const totalSettled = paidAmt + discAmt;
+    const remAfter = (Number(pendingPaymentCtx.remaining) || 0) - totalSettled;
+    sumEl.innerHTML = `إجمالي التسوية من الحساب: ${fmt(totalSettled)} ج (محصّل: ${fmt(paidAmt)} + خصم: ${fmt(discAmt)}) | المتبقي بعد التسوية: ${fmt(remAfter)} ج`;
   }
 
   function closePaymentModal() {
@@ -4175,22 +4207,53 @@
   function confirmPaymentModal() {
     if (!pendingPaymentCtx) return;
     const amt = parseFloat(document.getElementById('pay-modal-amount').value);
+    const cleanAmt = (!isNaN(amt) && amt > 0) ? amt : 0;
     const mKey = document.getElementById('pay-modal-selected-method').value || 'cash';
-    if (isNaN(amt) || amt <= 0) {
-      alert('يرجى إدخال مبلغ صحيح أكبر من صفر.');
-      return;
-    }
 
     if (pendingPaymentCtx.mode === 'customer') {
+      const discRaw = parseFloat(document.getElementById('pay-modal-discount')?.value) || 0;
+      const cleanDisc = (!isNaN(discRaw) && discRaw > 0) ? discRaw : 0;
+      const discNote = (document.getElementById('pay-modal-discount-note')?.value || '').trim();
+
+      if (cleanAmt <= 0 && cleanDisc <= 0) {
+        alert('يرجى إدخال مبلغ محصّل أو قيمة خصم تسوية أكبر من صفر.');
+        return;
+      }
+
       const c = db.customers.find(x => x.id === pendingPaymentCtx.partyId);
       if (!c) return;
-      c.totalPaid += amt;
-      db.wallets[mKey] += amt;
-      db.treasuryLogs.unshift({ date: nowStr(), desc: `تحصيل مديونية من العميل: ${c.name}`, method: mKey, inAmt: amt, outAmt: 0 });
+
+      if (cleanDisc > 0) {
+        if (!Array.isArray(db.customerDiscounts)) db.customerDiscounts = [];
+        db.customerDiscounts.unshift({
+          id: 'CDISC-' + (Date.now().toString().slice(-6)),
+          date: todayStr(),
+          timestamp: nowStr(),
+          customerId: c.id,
+          customerName: c.name,
+          amount: cleanDisc,
+          reason: discNote || 'خصم تسوية عند السداد'
+        });
+        c.totalBought = (Number(c.totalBought) || 0) - cleanDisc;
+      }
+
+      if (cleanAmt > 0) {
+        c.totalPaid = (Number(c.totalPaid) || 0) + cleanAmt;
+        db.wallets[mKey] = (Number(db.wallets[mKey]) || 0) + cleanAmt;
+        const logDesc = cleanDisc > 0
+          ? `تحصيل من العميل: ${c.name} (خصم تسوية: ${fmt(cleanDisc)} ج)`
+          : `تحصيل مديونية من العميل: ${c.name}`;
+        db.treasuryLogs.unshift({ date: nowStr(), desc: logDesc, method: mKey, inAmt: cleanAmt, outAmt: 0 });
+      }
+
       saveDB();
       closePaymentModal();
       refreshAll();
     } else if (pendingPaymentCtx.mode === 'supplier') {
+      if (isNaN(amt) || amt <= 0) {
+        alert('يرجى إدخال مبلغ صحيح أكبر من صفر.');
+        return;
+      }
       const s = db.suppliers.find(x => x.id === pendingPaymentCtx.partyId);
       if (!s) return;
       const availableBalance = Number(db.wallets[mKey]) || 0;
@@ -4378,20 +4441,27 @@
     }
     invs.forEach(s => {
       const paid = s.payments.cash + s.payments.vfcash + s.payments.instapay;
+      const subTotal = Number(s.subtotal !== undefined ? s.subtotal : (s.lines || []).reduce((acc, x) => acc + ((Number(x.qty) || 0) * (Number(x.sellPrice) || 0)), 0));
+      const discVal = Number(s.discount) || 0;
       const linesHtml = (s.lines || []).map(l => {
         const it = db.items.find(i => i.id === l.itemId);
         const itemName = it ? it.name : (l.itemName || l.itemId);
-        const itemBrand = it && it.brand ? it.brand : '-';
+        const itemBrand = it && it.brand ? it.brand : '';
         const qty = Number(l.qty) || 0;
-        const uTag = l.unitLabel ? ` (${l.unitLabel})` : '';
-        return `<div style="padding:2px 0; border-bottom:1px dashed #e2e8f0;">
-          <strong>${itemName}${uTag}</strong> | الماركة: <span style="color:#1e40af; font-weight:600;">${itemBrand}</span> | العدد: <strong>${qty}</strong>
+        const uPrice = Number(l.sellPrice) || 0;
+        const uTag = l.unitLabel ? ` [${l.unitLabel}]` : '';
+        const brandPart = itemBrand ? ` (${itemBrand})` : '';
+        return `<div style="padding:1px 0;">
+          <strong>${itemName}${uTag}</strong>${brandPart ? `<span style="color:#475569;">${brandPart}</span>` : ''} — <strong>${qty} × ${fmt(uPrice)} ج</strong>
         </div>`;
       }).join('') || '-';
+      const invTotalSummary = `<div style="margin-top:4px; padding-top:3px; border-top:1px dashed #cbd5e1; font-size:11.5px; color:#0f172a;">
+        <strong>إجمالي الفاتورة:</strong> <strong>${fmt(subTotal)} ج</strong>${discVal > 0 ? ` <span style="color:#b45309;">(خصم: ${fmt(discVal)} ج)</span>` : ''}
+      </div>`;
       tableHtml += `<tr>
         <td><strong>${s.id}</strong></td>
         <td>${s.date}</td>
-        <td style="font-size:12px; line-height:1.45;">${linesHtml}</td>
+        <td style="font-size:12px; line-height:1.4;">${linesHtml}${invTotalSummary}</td>
         <td>${fmt(s.netTotal)} ج</td>
         <td>${fmt(paid)} ج</td>
         <td>${fmt(s.payments.credit)} ج</td>
@@ -4403,18 +4473,33 @@
       const isCredit = !r.method || r.method === 'credit';
       const impactText = isCredit ? `-${fmt(r.value)} ج (خصم من الآجل)` : `رد ${methodLabel(r.method)}`;
       const retItem = db.items.find(i => i.id === r.itemId);
-      const retBrand = retItem && retItem.brand ? retItem.brand : '-';
+      const retBrand = retItem && retItem.brand ? retItem.brand : '';
+      const rQty = Number(r.qty) || 0;
+      const rVal = Number(r.value) || 0;
+      const rUnitPrice = r.unitPrice !== undefined ? Number(r.unitPrice) : (rQty > 0 ? (rVal / rQty) : 0);
       tableHtml += `<tr style="background:#fef2f2; color:#991b1b;">
         <td><strong>${retCode} — مرتجع عميل</strong></td>
         <td>${r.date}</td>
-        <td style="font-size:12px;"><strong>${r.itemName}</strong> | الماركة: <strong>${retBrand}</strong> | العدد المرتجع: <strong>${r.qty}</strong></td>
-        <td><strong>-${fmt(r.value)} ج</strong></td>
-        <td>${isCredit ? '0.00 ج' : fmt(r.value) + ' ج'}</td>
+        <td style="font-size:12px;"><strong>${r.itemName}</strong>${retBrand ? ` <span style="color:#7f1d1d;">(${retBrand})</span>` : ''} — مرتجع: <strong>${rQty} × ${fmt(rUnitPrice)} ج</strong></td>
+        <td><strong>-${fmt(rVal)} ج</strong></td>
+        <td>${isCredit ? '0.00 ج' : fmt(rVal) + ' ج'}</td>
         <td><strong>${impactText}</strong></td>
         <td>مرتجع</td>
       </tr>`;
     });
-    if (!invs.length && !custRets.length && openDebt <= 0) {
+    const custDiscs = (db.customerDiscounts || []).filter(d => d.customerId === custId || (!d.customerId && d.customerName === c.name));
+    custDiscs.forEach(d => {
+      tableHtml += `<tr style="background:#fffbeb; color:#92400e;">
+        <td><strong>${d.id || 'خصم'} — خصم تسوية</strong></td>
+        <td>${d.date}</td>
+        <td style="font-size:12px;"><strong>خصم عند السداد:</strong> ${d.reason || '-'}</td>
+        <td><strong>-${fmt(d.amount)} ج</strong></td>
+        <td>0.00 ج</td>
+        <td><strong>-${fmt(d.amount)} ج (خصم من المديونية)</strong></td>
+        <td>خصم سداد</td>
+      </tr>`;
+    });
+    if (!invs.length && !custRets.length && !custDiscs.length && openDebt <= 0) {
       tableHtml += `<tr><td colspan="7" style="text-align:center;color:var(--muted);">لا توجد فواتير أو مرتجعات مسجلة لهذا العميل بعد.</td></tr>`;
     }
     tableHtml += `</tbody></table>`;
@@ -4982,6 +5067,24 @@
   }
 
   // RETURNS
+  function onCustomerReturnItemSelected(itemId) {
+    const priceInp = document.getElementById('ret-cust-price');
+    if (!priceInp) return;
+    if (!itemId) {
+      priceInp.value = '';
+      return;
+    }
+    const item = db.items.find(i => i.id === itemId);
+    if (!item) return;
+    const mode = getItemUnitMode(item);
+    const defaultPrice = mode === 'set'
+      ? calcOptionSellPrice(item, 'single', 'sellPrice')
+      : (mode === 'hose'
+        ? calcOptionSellPrice(item, 'meter', 'sellPrice')
+        : (Number(item.sellPrice) || 0));
+    priceInp.value = defaultPrice;
+  }
+
   function submitCustomerReturn() {
     const itemId = document.getElementById('ret-cust-item').value;
     const qty = parseInt(document.getElementById('ret-cust-qty').value) || 0;
@@ -6190,7 +6293,8 @@
       hiddenId: 'ret-cust-item',
       menuId: 'ret-cust-item-menu',
       getItems: getItemSearchCandidates,
-      autoSelectExact: true
+      autoSelectExact: true,
+      onChange: (val) => onCustomerReturnItemSelected(val)
     });
 
     setupComboPicker({
@@ -6241,6 +6345,8 @@
     Object.values(comboConfigs).forEach(cfg => syncComboTextFromHidden(cfg));
     const currentBatchItemId = document.getElementById('batch-add-item')?.value || '';
     if (currentBatchItemId) onBatchAddItemSelected(currentBatchItemId);
+    const currentRetItemId = document.getElementById('ret-cust-item')?.value || '';
+    if (currentRetItemId) onCustomerReturnItemSelected(currentRetItemId);
     updateActiveSupplierBanner();
 
     const dl = document.getElementById('customers-datalist');
@@ -6646,7 +6752,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v53.html';
+    return 'maarad-el-batal-v55.html';
   }
 
   function downloadWin7Shortcut() {
