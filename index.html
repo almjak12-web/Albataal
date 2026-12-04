@@ -783,7 +783,10 @@
       </div>
 
       <div class="card">
-        <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> حسابات العملاء والمديونيات</h3>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <h3 style="margin:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> حسابات العملاء والمديونيات</h3>
+          <input type="text" id="cust-filter" placeholder="بحث بالاسم أو الهاتف أو الكود..." oninput="renderCustomers()" style="width:260px;" />
+        </div>
         <div class="table-wrap">
           <table>
             <thead><tr><th>اسم العميل</th><th>الهاتف</th><th>إجمالي المسحوبات</th><th>إجمالي المسدد</th><th>المديونية المتبقية</th><th>إجراءات</th></tr></thead>
@@ -831,7 +834,10 @@
       </div>
 
       <div class="card" style="margin-bottom:20px;">
-        <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg></span> حسابات الموردين</h3>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <h3 style="margin:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg></span> حسابات الموردين</h3>
+          <input type="text" id="sup-filter" placeholder="بحث باسم المورد أو الهاتف أو الكود..." oninput="renderSuppliers()" style="width:260px;" />
+        </div>
         <div class="table-wrap">
           <table>
             <thead><tr><th>اسم المورد</th><th>الهاتف</th><th>إجمالي المشتريات</th><th>خصومات المورد (ربح)</th><th>المدفوع</th><th>المستحق له</th><th>إجراءات</th></tr></thead>
@@ -4321,9 +4327,20 @@
 
   function renderCustomers() {
     const tbody = document.getElementById('customers-body');
+    if (!tbody) return;
     tbody.innerHTML = '';
+    const q = (document.getElementById('cust-filter')?.value || '').trim().toLowerCase();
+    const list = !q ? db.customers : db.customers.filter(c =>
+      (c.name || '').toLowerCase().includes(q) ||
+      (c.phone || '').toLowerCase().includes(q) ||
+      (c.id || '').toLowerCase().includes(q)
+    );
     const canEditOpening = isSetupModeOpen();
-    db.customers.forEach(c => {
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);">${q ? 'لا توجد نتائج مطابقة للبحث.' : 'لا يوجد عملاء مسجلون بعد.'}</td></tr>`;
+      return;
+    }
+    list.forEach(c => {
       const rem = c.totalBought - c.totalPaid;
       const openDebt = Number(c.openingDebt || 0);
       tbody.innerHTML += `
@@ -4628,10 +4645,21 @@
     populateSupplierDiscountSelect();
     renderSupplierDiscounts();
     const tbody = document.getElementById('suppliers-body');
+    if (!tbody) return;
     tbody.innerHTML = '';
+    const q = (document.getElementById('sup-filter')?.value || '').trim().toLowerCase();
+    const list = !q ? db.suppliers : db.suppliers.filter(s =>
+      (s.name || '').toLowerCase().includes(q) ||
+      (s.phone || '').toLowerCase().includes(q) ||
+      (s.id || '').toLowerCase().includes(q)
+    );
     const canEditOpening = isSetupModeOpen();
     const allDiscs = Array.isArray(db.supplierDiscounts) ? db.supplierDiscounts : [];
-    db.suppliers.forEach(s => {
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);">${q ? 'لا توجد نتائج مطابقة للبحث.' : 'لا يوجد موردون مسجلون بعد.'}</td></tr>`;
+      return;
+    }
+    list.forEach(s => {
       const rem = s.totalPurchased - s.totalPaid;
       const openDebt = Number(s.openingDebt || 0);
       const supDiscTotal = allDiscs
@@ -5028,6 +5056,7 @@
       <div class="card"><div class="kpi-title">قيمة المخزون بالتكلفة الفعلية</div><div class="kpi-val">${fmtSecret(invCostVal)}</div></div>
       <div class="card"><div class="kpi-title">إجمالي ديون العملاء (لك)</div><div class="kpi-val" style="color:var(--warning);">${fmtSecret(custDebts)}</div></div>
       <div class="card"><div class="kpi-title">إجمالي ديون الموردين (عليك)</div><div class="kpi-val" style="color:var(--danger);">${fmtSecret(supDebts)}</div></div>
+      <div class="card" style="border-top:3px solid #0284c7;"><div class="kpi-title">صافي بين الأجل والعملاء والموردين</div><div class="kpi-val" style="color:${(custDebts - supDebts) >= 0 ? '#0284c7' : 'var(--danger)'};">${fmtSecret(custDebts - supDebts)}</div><div class="kpi-sub">${(custDebts - supDebts) >= 0 ? 'صافي لك (العملاء أكبر من الموردين)' : 'صافي عليك (الموردون أكبر من العملاء)'}</div></div>
     `;
 
     const pBody = document.getElementById('price-log-body');
@@ -6473,7 +6502,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v50.html';
+    return 'maarad-el-batal-v52.html';
   }
 
   function downloadWin7Shortcut() {
