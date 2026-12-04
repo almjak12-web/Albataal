@@ -942,7 +942,7 @@
         <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg></span> سجل المصروفات</h3>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>التاريخ</th><th>البند</th><th>المبلغ</th><th>طريقة الدفع</th><th>ملاحظات</th></tr></thead>
+            <thead><tr><th>التاريخ</th><th>البند</th><th>المبلغ</th><th>طريقة الدفع</th><th>ملاحظات</th><th>إجراءات</th></tr></thead>
             <tbody id="expenses-body"></tbody>
           </table>
         </div>
@@ -4813,6 +4813,18 @@
     renderTreasury();
   }
 
+  function ensureExpenseIds() {
+    if (!Array.isArray(db.expenses)) db.expenses = [];
+    let changed = false;
+    db.expenses.forEach((e, idx) => {
+      if (!e.id) {
+        e.id = 'EXP-' + (1000 + idx) + '-' + Math.random().toString(36).slice(2, 6);
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
   function addExpense() {
     const cat = document.getElementById('exp-cat').value;
     const amt = parseFloat(document.getElementById('exp-amount').value);
@@ -4820,8 +4832,9 @@
     const note = document.getElementById('exp-note').value.trim();
     if (isNaN(amt) || amt <= 0) return;
 
-    db.expenses.unshift({ date: todayStr(), cat, amount: amt, method, note });
-    db.wallets[method] -= amt;
+    const expId = 'EXP-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5);
+    db.expenses.unshift({ id: expId, date: todayStr(), cat, amount: amt, method, note });
+    db.wallets[method] = (Number(db.wallets[method]) || 0) - amt;
     db.treasuryLogs.unshift({ date: nowStr(), desc: `مصروف (${cat}): ${note}`, method, inAmt: 0, outAmt: amt });
     document.getElementById('exp-amount').value = '';
     document.getElementById('exp-note').value = '';
@@ -4829,11 +4842,142 @@
     refreshAll();
   }
 
+  function openEditExpenseModal(expId) {
+    ensureExpenseIds();
+    const exp = db.expenses.find(x => x.id === expId);
+    if (!exp) return;
+
+    const cats = ['إيجار', 'كهرباء ومياه', 'نقل ومشال', 'صيانة وضيافة', 'أخرى'];
+    const catOpts = cats.map(c => `<option value="${c}" ${exp.cat === c ? 'selected' : ''}>${c}</option>`).join('');
+
+    const html = `
+      <div class="alert alert-info" style="margin-bottom:12px; font-size:12.5px;">
+        عند حفظ التعديل سيتم تحديث رصيد الخزنة / المحفظة وصافي الأرباح تلقائياً.
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>التاريخ</label>
+          <input type="date" id="edit-exp-date" value="${exp.date || todayStr()}" />
+        </div>
+        <div class="form-group">
+          <label>البند</label>
+          <select id="edit-exp-cat">${catOpts}</select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>المبلغ (جنيه) *</label>
+          <input type="number" id="edit-exp-amount" value="${Number(exp.amount) || 0}" min="0.01" step="any" />
+        </div>
+        <div class="form-group">
+          <label>طريقة الدفع</label>
+          <select id="edit-exp-method">
+            <option value="cash" ${exp.method === 'cash' ? 'selected' : ''}>كاش</option>
+            <option value="vfcash" ${exp.method === 'vfcash' ? 'selected' : ''}>Vodafone Cash</option>
+            <option value="instapay" ${exp.method === 'instapay' ? 'selected' : ''}>InstaPay</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:14px;">
+        <label>ملاحظات / البيان</label>
+        <input type="text" id="edit-exp-note" value="${(exp.note || '').replace(/"/g, '&quot;')}" placeholder="تفاصيل المصروف" />
+      </div>
+      <button type="button" class="btn btn-success" style="width:100%; justify-content:center; padding:10px;" onclick="saveEditedExpense('${exp.id}')">
+        حفظ تعديل المصروف
+      </button>
+    `;
+    openModal('تعديل مصروف تشغيلي', html);
+  }
+
+  function saveEditedExpense(expId) {
+    const exp = db.expenses.find(x => x.id === expId);
+    if (!exp) return;
+
+    const newDate = (document.getElementById('edit-exp-date')?.value || '').trim() || exp.date;
+    const newCat = document.getElementById('edit-exp-cat')?.value || exp.cat;
+    const newAmt = parseFloat(document.getElementById('edit-exp-amount')?.value);
+    const newMethod = document.getElementById('edit-exp-method')?.value || exp.method;
+    const newNote = (document.getElementById('edit-exp-note')?.value || '').trim();
+
+    if (isNaN(newAmt) || newAmt <= 0) {
+      alert('يرجى إدخال مبلغ صحيح أكبر من صفر.');
+      return;
+    }
+
+    const oldAmt = Number(exp.amount) || 0;
+    const oldMethod = exp.method || 'cash';
+
+    // Reverse old wallet deduction and apply new wallet deduction
+    db.wallets[oldMethod] = (Number(db.wallets[oldMethod]) || 0) + oldAmt;
+    db.wallets[newMethod] = (Number(db.wallets[newMethod]) || 0) - newAmt;
+
+    if (oldAmt !== newAmt || oldMethod !== newMethod) {
+      db.treasuryLogs.unshift({
+        date: nowStr(),
+        desc: `تعديل مصروف (${newCat}): من ${fmt(oldAmt)} (${methodLabel(oldMethod)}) إلى ${fmt(newAmt)} (${methodLabel(newMethod)})`,
+        method: newMethod,
+        inAmt: 0,
+        outAmt: 0
+      });
+    }
+
+    exp.date = newDate;
+    exp.cat = newCat;
+    exp.amount = newAmt;
+    exp.method = newMethod;
+    exp.note = newNote;
+
+    saveDB();
+    closeModal();
+    refreshAll();
+  }
+
+  function deleteExpense(expId) {
+    ensureExpenseIds();
+    const idx = db.expenses.findIndex(x => x.id === expId);
+    if (idx === -1) return;
+    const exp = db.expenses[idx];
+
+    if (!confirm(`هل أنت متأكد من حذف المصروف (${exp.cat} — ${fmt(exp.amount)} ج)؟ سيتم رد المبلغ تلقائياً إلى رصيد ${methodLabel(exp.method)}.`)) {
+      return;
+    }
+
+    const amt = Number(exp.amount) || 0;
+    const method = exp.method || 'cash';
+    db.wallets[method] = (Number(db.wallets[method]) || 0) + amt;
+    db.treasuryLogs.unshift({
+      date: nowStr(),
+      desc: `حذف مصروف (${exp.cat}): ${exp.note || ''}`,
+      method,
+      inAmt: amt,
+      outAmt: 0
+    });
+
+    db.expenses.splice(idx, 1);
+    saveDB();
+    refreshAll();
+  }
+
   function renderExpenses() {
+    ensureExpenseIds();
     const tbody = document.getElementById('expenses-body');
     tbody.innerHTML = '';
+    if (!db.expenses.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);">لا توجد مصروفات مسجلة بعد.</td></tr>`;
+      return;
+    }
     db.expenses.forEach(e => {
-      tbody.innerHTML += `<tr><td>${e.date}</td><td><strong>${e.cat}</strong></td><td style="color:var(--danger);">${fmt(e.amount)} ج</td><td>${methodLabel(e.method)}</td><td>${e.note || '-'}</td></tr>`;
+      tbody.innerHTML += `<tr>
+        <td>${e.date}</td>
+        <td><strong>${e.cat}</strong></td>
+        <td style="color:var(--danger);">${fmt(e.amount)} ج</td>
+        <td>${methodLabel(e.method)}</td>
+        <td>${e.note || '-'}</td>
+        <td style="white-space:nowrap;">
+          <button class="btn btn-primary btn-sm" onclick="openEditExpenseModal('${e.id}')">تعديل</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteExpense('${e.id}')">حذف</button>
+        </td>
+      </tr>`;
     });
   }
 
@@ -6502,7 +6646,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v52.html';
+    return 'maarad-el-batal-v53.html';
   }
 
   function downloadWin7Shortcut() {
