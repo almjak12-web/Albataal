@@ -1012,7 +1012,7 @@
         <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span> سجل المرتجعات</h3>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>التاريخ</th><th>النوع</th><th>الطرف</th><th>الصنف</th><th>الكمية</th><th>القيمة</th></tr></thead>
+            <thead><tr><th>التاريخ</th><th>النوع</th><th>الطرف</th><th>الصنف</th><th>الكمية</th><th>القيمة</th><th>إجراءات</th></tr></thead>
             <tbody id="returns-body"></tbody>
           </table>
         </div>
@@ -5085,6 +5085,80 @@
     priceInp.value = defaultPrice;
   }
 
+  function ensureReturnIds() {
+    if (!Array.isArray(db.returns)) db.returns = [];
+    db.returns.forEach((r, idx) => {
+      if (!r.id) {
+        r.id = 'RET-' + (1000 + idx) + '-' + Math.random().toString(36).slice(2, 5);
+      }
+    });
+  }
+
+  function resolveCustomerByIdOrName(custId, partyName) {
+    if (custId) {
+      const byId = db.customers.find(x => x.id === custId);
+      if (byId) return byId;
+    }
+    if (partyName && partyName !== 'عميل نقدي') {
+      return db.customers.find(x => x.name === partyName) || null;
+    }
+    return null;
+  }
+
+  function applyReturnStockEffect(itemId, qty, fallbackUnitCost, allocations = null) {
+    const cleanQty = Math.max(0, Number(qty) || 0);
+    if (!itemId || cleanQty <= 0) return [];
+    const usedAllocs = [];
+    if (Array.isArray(allocations) && allocations.length > 0) {
+      allocations.forEach(a => {
+        const b = db.batches.find(x => x.id === a.batchId);
+        if (b) {
+          b.remQty = (Number(b.remQty) || 0) + (Number(a.qty) || 0);
+          usedAllocs.push({ batchId: b.id, qty: Number(a.qty) || 0, unitCost: Number(a.unitCost) || 0 });
+        }
+      });
+      return usedAllocs;
+    }
+    const latestBatch = db.batches.filter(b => b.itemId === itemId).pop();
+    if (latestBatch) {
+      latestBatch.remQty = (Number(latestBatch.remQty) || 0) + cleanQty;
+      usedAllocs.push({ batchId: latestBatch.id, qty: cleanQty, unitCost: Number(latestBatch.unitCost) || (Number(fallbackUnitCost) || 0) });
+    } else {
+      const newBId = nextBatchId();
+      const uCost = Number(fallbackUnitCost) || 0;
+      db.batches.push({ id: newBId, itemId, date: todayStr(), origQty: cleanQty, remQty: cleanQty, unitCost: uCost, source: 'مرتجع عميل' });
+      usedAllocs.push({ batchId: newBId, qty: cleanQty, unitCost: uCost });
+    }
+    return usedAllocs;
+  }
+
+  function reverseReturnStockEffect(itemId, qty, allocations = null) {
+    const cleanQty = Math.max(0, Number(qty) || 0);
+    if (!itemId || cleanQty <= 0) return true;
+    if (Array.isArray(allocations) && allocations.length > 0) {
+      for (const a of allocations) {
+        const b = db.batches.find(x => x.id === a.batchId);
+        if (!b || (Number(b.remQty) || 0) < (Number(a.qty) || 0) - 0.0001) {
+          return false;
+        }
+      }
+      allocations.forEach(a => {
+        const b = db.batches.find(x => x.id === a.batchId);
+        if (b) b.remQty = Math.max(0, (Number(b.remQty) || 0) - (Number(a.qty) || 0));
+      });
+      return true;
+    }
+    const avail = getItemStock(itemId);
+    if (avail < cleanQty - 0.0001) return false;
+    const sim = simulateFIFO(itemId, cleanQty);
+    if (sim.shortage > 0) return false;
+    sim.allocations.forEach(a => {
+      const b = db.batches.find(x => x.id === a.batchId);
+      if (b) b.remQty = Math.max(0, (Number(b.remQty) || 0) - (Number(a.qty) || 0));
+    });
+    return true;
+  }
+
   function submitCustomerReturn() {
     const itemId = document.getElementById('ret-cust-item').value;
     const qty = parseInt(document.getElementById('ret-cust-qty').value) || 0;
@@ -5092,43 +5166,55 @@
     const custId = document.getElementById('ret-cust-id').value;
     const method = document.getElementById('ret-cust-method').value;
 
-    if (!itemId || qty < 1) return;
-    const item = db.items.find(i => i.id === itemId);
-    const totalVal = qty * price;
-
-    const latestBatch = db.batches.filter(b => b.itemId === itemId).pop();
-    if (latestBatch) {
-      latestBatch.remQty += qty;
-    } else {
-      db.batches.push({ id: nextBatchId(), itemId, date: todayStr(), origQty: qty, remQty: qty, unitCost: price, source: 'مرتجع عميل' });
+    if (!itemId || qty < 1) {
+      alert('يرجى اختيار الصنف وإدخال كمية مرتجعة صحيحة.');
+      return;
     }
+
+    if (method === 'credit' && !custId) {
+      alert('لا يمكن تسجيل مرتجع بخصم من حساب الآجل بدون اختيار العميل. إذا كان العميل نقدياً اختر كاش أو Vodafone Cash أو InstaPay.');
+      return;
+    }
+
+    const item = db.items.find(i => i.id === itemId);
+    if (!item) return;
+    const totalVal = qty * price;
+    const allocs = applyReturnStockEffect(itemId, qty, price);
 
     let partyName = 'عميل نقدي';
-    if (custId) {
+    let linkedCustId = null;
+    if (method === 'credit') {
       const c = db.customers.find(x => x.id === custId);
-      partyName = c.name;
-      if (method === 'credit') {
-        c.totalBought -= totalVal;
+      if (!c) {
+        alert('العميل المختار غير موجود.');
+        return;
       }
-    }
-
-    if (method !== 'credit' && totalVal > 0) {
-      db.wallets[method] -= totalVal;
-      db.treasuryLogs.unshift({ date: nowStr(), desc: `رد قيمة مرتجع عميل (${item.name})`, method, inAmt: 0, outAmt: totalVal });
+      partyName = c.name;
+      linkedCustId = c.id;
+      c.totalBought = (Number(c.totalBought) || 0) - totalVal;
+    } else {
+      // Cash / wallet returns are cash-based and do not affect credit customer accounts
+      linkedCustId = null;
+      partyName = 'عميل نقدي';
+      if (totalVal > 0) {
+        db.wallets[method] = (Number(db.wallets[method]) || 0) - totalVal;
+        db.treasuryLogs.unshift({ date: nowStr(), desc: `رد قيمة مرتجع عميل نقدي (${item.name})`, method, inAmt: 0, outAmt: totalVal });
+      }
     }
 
     db.returns.unshift({
       id: nextReturnId(),
       date: todayStr(),
       type: 'مرتجع عميل',
-      customerId: custId || null,
+      customerId: linkedCustId,
       party: partyName,
       itemId: item.id,
       itemName: item.name,
       qty,
       unitPrice: price,
       value: totalVal,
-      method
+      method,
+      allocations: allocs
     });
     saveDB();
     refreshAll();
@@ -5163,18 +5249,286 @@
       itemId: item.id,
       itemName: item.name,
       qty,
-      value: sim.totalCost
+      value: sim.totalCost,
+      allocations: sim.allocations
     });
     saveDB();
     refreshAll();
     alert('تم تسجيل المرتجع للمورد وخصم الكمية من المخزون وحساب المورد.');
   }
 
+  function openEditReturnModal(retId) {
+    ensureReturnIds();
+    const r = db.returns.find(x => x.id === retId);
+    if (!r) return;
+
+    if (r.type === 'مرتجع عميل') {
+      const curCust = resolveCustomerByIdOrName(r.customerId, r.party);
+      const custOpts = `<option value="">-- اختر العميل (مطلوب للآجل فقط) --</option>` +
+        db.customers.map(c => `<option value="${c.id}" ${curCust && curCust.id === c.id ? 'selected' : ''}>${c.name}</option>`).join('');
+      const curMethod = r.method || 'credit';
+      const uPrice = r.unitPrice !== undefined ? Number(r.unitPrice) : (Number(r.qty) > 0 ? (Number(r.value) / Number(r.qty)) : 0);
+
+      const html = `
+        <div class="alert alert-info" style="margin-bottom:12px; font-size:12.5px;">
+          <strong>الصنف:</strong> ${r.itemName} — عند الحفظ سيتم عكس أثر المرتجع القديم وتطبيق التعديلات الجديدة على المخزون والخزنة وحساب العميل الآجل.
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>طريقة رد القيمة</label>
+            <select id="edit-ret-cust-method" onchange="onEditRetMethodChange()">
+              <option value="credit" ${curMethod === 'credit' ? 'selected' : ''}>خصم من حساب العميل الآجل</option>
+              <option value="cash" ${curMethod === 'cash' ? 'selected' : ''}>رد كاش من الخزنة (عميل نقدي)</option>
+              <option value="vfcash" ${curMethod === 'vfcash' ? 'selected' : ''}>رد Vodafone Cash (عميل نقدي)</option>
+              <option value="instapay" ${curMethod === 'instapay' ? 'selected' : ''}>رد InstaPay (عميل نقدي)</option>
+            </select>
+          </div>
+          <div class="form-group" id="edit-ret-cust-select-group" style="${curMethod === 'credit' ? '' : 'display:none;'}">
+            <label>العميل (مطلوب لخصم الآجل) *</label>
+            <select id="edit-ret-cust-id">${custOpts}</select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>الكمية المرتجعة *</label>
+            <input type="number" id="edit-ret-cust-qty" value="${Number(r.qty) || 1}" min="1" />
+          </div>
+          <div class="form-group">
+            <label>سعر الرد للقطعة (جنيه) *</label>
+            <input type="number" id="edit-ret-cust-price" value="${uPrice}" min="0" step="any" />
+          </div>
+        </div>
+        <button type="button" class="btn btn-success" style="width:100%; justify-content:center; padding:10px;" onclick="saveEditedCustomerReturn('${r.id}')">
+          حفظ وتحديث مرتجع العميل
+        </button>
+      `;
+      openModal('تعديل مرتجع عميل ' + r.id, html);
+    } else if (r.type === 'مرتجع لمورد') {
+      const supOpts = db.suppliers.map(s => `<option value="${s.id}" ${s.id === r.supplierId ? 'selected' : ''}>${s.name}</option>`).join('');
+      const html = `
+        <div class="alert alert-info" style="margin-bottom:12px; font-size:12.5px;">
+          <strong>الصنف:</strong> ${r.itemName} — عند الحفظ سيتم عكس أثر المرتجع القديم وتطبيق الكمية الجديدة على المخزون وحساب المورد.
+        </div>
+        <div class="form-row">
+          <div class="form-group" style="flex:2;">
+            <label>المورد *</label>
+            <select id="edit-ret-sup-id">${supOpts}</select>
+          </div>
+          <div class="form-group">
+            <label>الكمية المرتجعة *</label>
+            <input type="number" id="edit-ret-sup-qty" value="${Number(r.qty) || 1}" min="1" />
+          </div>
+        </div>
+        <button type="button" class="btn btn-success" style="width:100%; justify-content:center; padding:10px;" onclick="saveEditedSupplierReturn('${r.id}')">
+          حفظ وتحديث مرتجع المورد
+        </button>
+      `;
+      openModal('تعديل مرتجع مورد ' + r.id, html);
+    }
+  }
+
+  function onEditRetMethodChange() {
+    const m = document.getElementById('edit-ret-cust-method')?.value;
+    const grp = document.getElementById('edit-ret-cust-select-group');
+    if (grp) grp.style.display = m === 'credit' ? '' : 'none';
+  }
+
+  function saveEditedCustomerReturn(retId) {
+    const r = db.returns.find(x => x.id === retId);
+    if (!r) return;
+
+    const newMethod = document.getElementById('edit-ret-cust-method')?.value || 'cash';
+    const newCustId = document.getElementById('edit-ret-cust-id')?.value || '';
+    const newQty = parseInt(document.getElementById('edit-ret-cust-qty')?.value, 10) || 0;
+    const newPrice = parseFloat(document.getElementById('edit-ret-cust-price')?.value);
+
+    if (newQty < 1 || isNaN(newPrice) || newPrice < 0) {
+      alert('يرجى إدخال كمية وسعر رد صحيحين.');
+      return;
+    }
+    if (newMethod === 'credit' && !newCustId) {
+      alert('لا يمكن حفظ مرتجع بخصم من حساب الآجل بدون اختيار العميل.');
+      return;
+    }
+
+    const oldQty = Number(r.qty) || 0;
+    const oldVal = Number(r.value) || 0;
+    const oldMethod = r.method || 'credit';
+    const oldCust = resolveCustomerByIdOrName(r.customerId, r.party);
+
+    // Check if new stock can be applied before reversing old effect
+    const newVal = newQty * newPrice;
+    const newCust = newMethod === 'credit' ? db.customers.find(x => x.id === newCustId) : null;
+    if (newMethod === 'credit' && !newCust) {
+      alert('العميل المختار غير موجود.');
+      return;
+    }
+
+    // Reverse old stock effect
+    if (!reverseReturnStockEffect(r.itemId, oldQty, r.allocations)) {
+      alert('تعذر عكس الكمية القديمة من الدفعات لأن الرصيد المتاح أقل من الكمية المرتجعة القديمة.');
+      return;
+    }
+
+    // Reverse old financial effect
+    if (oldMethod === 'credit') {
+      if (oldCust) {
+        oldCust.totalBought = (Number(oldCust.totalBought) || 0) + oldVal;
+      }
+    } else if (oldVal > 0) {
+      db.wallets[oldMethod] = (Number(db.wallets[oldMethod]) || 0) + oldVal;
+    }
+
+    // Apply new stock effect
+    const newAllocs = applyReturnStockEffect(r.itemId, newQty, newPrice);
+
+    // Apply new financial effect
+    let finalPartyName = 'عميل نقدي';
+    let finalCustId = null;
+    if (newMethod === 'credit') {
+      finalCustId = newCust.id;
+      finalPartyName = newCust.name;
+      newCust.totalBought = (Number(newCust.totalBought) || 0) - newVal;
+    } else {
+      finalCustId = null;
+      finalPartyName = 'عميل نقدي';
+      if (newVal > 0) {
+        db.wallets[newMethod] = (Number(db.wallets[newMethod]) || 0) - newVal;
+        db.treasuryLogs.unshift({ date: nowStr(), desc: `تعديل مرتجع عميل نقدي (${r.itemName})`, method: newMethod, inAmt: 0, outAmt: newVal });
+      }
+    }
+
+    r.customerId = finalCustId;
+    r.party = finalPartyName;
+    r.method = newMethod;
+    r.qty = newQty;
+    r.unitPrice = newPrice;
+    r.value = newVal;
+    r.allocations = newAllocs;
+
+    saveDB();
+    closeModal();
+    refreshAll();
+    alert('تم تحديث مرتجع العميل بنجاح.');
+  }
+
+  function saveEditedSupplierReturn(retId) {
+    const r = db.returns.find(x => x.id === retId);
+    if (!r) return;
+
+    const newSupId = document.getElementById('edit-ret-sup-id')?.value || '';
+    const newQty = parseInt(document.getElementById('edit-ret-sup-qty')?.value, 10) || 0;
+    if (!newSupId || newQty < 1) {
+      alert('يرجى اختيار المورد وإدخال كمية صحيحة.');
+      return;
+    }
+
+    const newSup = db.suppliers.find(x => x.id === newSupId);
+    if (!newSup) return;
+
+    const oldQty = Number(r.qty) || 0;
+    const oldVal = Number(r.value) || 0;
+    const oldSup = db.suppliers.find(x => x.id === r.supplierId);
+
+    // Reverse old supplier return: add oldQty back to stock and restore oldVal to old supplier
+    applyReturnStockEffect(r.itemId, oldQty, oldQty > 0 ? (oldVal / oldQty) : 0, r.allocations);
+    if (oldSup) {
+      oldSup.totalPurchased = (Number(oldSup.totalPurchased) || 0) + oldVal;
+    }
+
+    // Check availability for new quantity
+    const avail = getItemStock(r.itemId);
+    if (newQty > avail) {
+      // Re-apply old deduction so state stays consistent on failure
+      const simRevert = simulateFIFO(r.itemId, oldQty);
+      simRevert.allocations.forEach(a => {
+        const b = db.batches.find(x => x.id === a.batchId);
+        if (b) b.remQty -= a.qty;
+      });
+      if (oldSup) oldSup.totalPurchased = (Number(oldSup.totalPurchased) || 0) - oldVal;
+      alert('الكمية المتاحة بالمخزن أقل من الكمية الجديدة للمرتجع!');
+      return;
+    }
+
+    const simNew = simulateFIFO(r.itemId, newQty);
+    simNew.allocations.forEach(a => {
+      const b = db.batches.find(x => x.id === a.batchId);
+      if (b) b.remQty -= a.qty;
+    });
+    newSup.totalPurchased = (Number(newSup.totalPurchased) || 0) - simNew.totalCost;
+
+    r.supplierId = newSup.id;
+    r.party = newSup.name;
+    r.qty = newQty;
+    r.value = simNew.totalCost;
+    r.allocations = simNew.allocations;
+
+    saveDB();
+    closeModal();
+    refreshAll();
+    alert('تم تحديث مرتجع المورد بنجاح.');
+  }
+
+  function deleteReturnEntry(retId) {
+    ensureReturnIds();
+    const idx = db.returns.findIndex(x => x.id === retId);
+    if (idx === -1) return;
+    const r = db.returns[idx];
+
+    if (!confirm(`هل أنت متأكد من حذف (${r.type}) للصنف (${r.itemName} — كمية ${r.qty}) وعكس أثره على الحسابات والمخزون؟`)) {
+      return;
+    }
+
+    const qty = Number(r.qty) || 0;
+    const val = Number(r.value) || 0;
+
+    if (r.type === 'مرتجع عميل') {
+      if (!reverseReturnStockEffect(r.itemId, qty, r.allocations)) {
+        alert('تعذر حذف المرتجع لأن الكمية المتاحة حالياً في المخزون أقل من كمية المرتجع.');
+        return;
+      }
+      const m = r.method || 'credit';
+      if (m === 'credit') {
+        const c = resolveCustomerByIdOrName(r.customerId, r.party);
+        if (c) c.totalBought = (Number(c.totalBought) || 0) + val;
+      } else if (val > 0) {
+        db.wallets[m] = (Number(db.wallets[m]) || 0) + val;
+        db.treasuryLogs.unshift({ date: nowStr(), desc: `حذف مرتجع عميل نقدي (${r.itemName})`, method: m, inAmt: val, outAmt: 0 });
+      }
+    } else if (r.type === 'مرتجع لمورد') {
+      applyReturnStockEffect(r.itemId, qty, qty > 0 ? (val / qty) : 0, r.allocations);
+      const sup = db.suppliers.find(x => x.id === r.supplierId);
+      if (sup) sup.totalPurchased = (Number(sup.totalPurchased) || 0) + val;
+    }
+
+    db.returns.splice(idx, 1);
+    saveDB();
+    refreshAll();
+    alert('تم حذف المرتجع وعكس أثره بنجاح.');
+  }
+
   function renderReturns() {
+    ensureReturnIds();
     const tbody = document.getElementById('returns-body');
+    if (!tbody) return;
     tbody.innerHTML = '';
+    if (!db.returns.length) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);">لا توجد مرتجعات مسجلة بعد.</td></tr>`;
+      return;
+    }
     db.returns.forEach(r => {
-      tbody.innerHTML += `<tr><td>${r.date}</td><td><strong>${r.type}</strong></td><td>${r.party}</td><td>${r.itemName}</td><td>${r.qty}</td><td>${fmt(r.value)} ج</td></tr>`;
+      tbody.innerHTML += `<tr>
+        <td>${r.date}</td>
+        <td><strong>${r.type}</strong></td>
+        <td>${r.party}</td>
+        <td>${r.itemName}</td>
+        <td>${r.qty}</td>
+        <td>${fmt(r.value)} ج</td>
+        <td style="white-space:nowrap;">
+          <button class="btn btn-primary btn-sm" onclick="openEditReturnModal('${r.id}')">تعديل</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteReturnEntry('${r.id}')">حذف</button>
+        </td>
+      </tr>`;
     });
   }
 
@@ -6752,7 +7106,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v55.html';
+    return 'maarad-el-batal-v56.html';
   }
 
   function downloadWin7Shortcut() {
