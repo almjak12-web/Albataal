@@ -4826,6 +4826,7 @@
 
   // TREASURY & EXPENSES
   function renderTreasury() {
+    ensureDayCloseLogs();
     const w = db.wallets;
     const total = w.cash + w.vfcash + w.instapay;
     document.getElementById('treasury-cards').innerHTML = `
@@ -4836,6 +4837,37 @@
     `;
     document.getElementById('close-expected').value = areBalancesHidden() ? '••••••' : w.cash.toFixed(2);
     calcDrawerDiff();
+
+    const closeBtn = document.querySelector('#sec-treasury button[onclick="recordDayClose()"]');
+    const closedToday = db.dayCloseLogs.some(c => c.date === todayStr());
+    if (closeBtn) {
+      closeBtn.disabled = closedToday;
+      closeBtn.style.opacity = closedToday ? '0.55' : '';
+      closeBtn.style.cursor = closedToday ? 'not-allowed' : '';
+      closeBtn.textContent = closedToday ? 'تم إغلاق يومية اليوم (مرة واحدة يومياً)' : 'تسجيل إغلاق اليومية';
+    }
+
+    let undoBox = document.getElementById('day-close-undo-list');
+    if (!undoBox && closeBtn) {
+      undoBox = document.createElement('div');
+      undoBox.id = 'day-close-undo-list';
+      undoBox.style.marginTop = '12px';
+      closeBtn.parentNode.appendChild(undoBox);
+    }
+    if (undoBox) {
+      const recentTwo = db.dayCloseLogs.slice(0, 2);
+      if (!recentTwo.length) {
+        undoBox.innerHTML = `<small style="color:var(--muted);">يُسمح بإغلاق يومي واحد في اليوم والتراجع حتى خطوتين للوراء.</small>`;
+      } else {
+        undoBox.innerHTML = `<div style="font-size:12px; font-weight:700; color:#334155; margin-bottom:6px;">آخر إغلاقات اليومية (متاح التراجع حتى مرتين للوراء):</div>` +
+          recentTwo.map((c, idx) => `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:#f8fafc; border:1px solid var(--border); border-radius:6px; padding:6px 10px; margin-bottom:6px; font-size:12px;">
+              <span><strong>${c.date}</strong> — الفعلي: <strong>${fmt(c.actual)} ج</strong> (قبل الإغلاق: ${fmt(c.prevCash)} ج)</span>
+              <button type="button" class="btn btn-warning btn-sm" onclick="undoDayClose('${c.id}')">تراجع (${idx === 0 ? 'الأخير' : 'السابق'})</button>
+            </div>
+          `).join('');
+      }
+    }
 
     const tbody = document.getElementById('treasury-log-body');
     tbody.innerHTML = '';
@@ -4861,21 +4893,73 @@
     }
   }
 
+  function ensureDayCloseLogs() {
+    if (!Array.isArray(db.dayCloseLogs)) db.dayCloseLogs = [];
+  }
+
   function recordDayClose() {
+    ensureDayCloseLogs();
+    const today = todayStr();
+    const alreadyClosedToday = db.dayCloseLogs.some(c => c.date === today);
+    if (alreadyClosedToday) {
+      alert('تم تسجيل إغلاق اليومية لهذا اليوم (' + today + ') بالفعل. لا يُسمح بأكثر من إغلاق يومي واحد في اليوم الواحد.');
+      return;
+    }
+
     const exp = parseFloat(document.getElementById('close-expected').value) || 0;
     const act = parseFloat(document.getElementById('close-actual').value) || 0;
     const diff = act - exp;
+    const prevCash = Number(db.wallets.cash) || 0;
+    const closeId = 'DCLOSE-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5);
+    const logDesc = `إغلاق يومية (${today}) — المتوقع: ${fmt(exp)} | الفعلي: ${fmt(act)} | الفرق: ${fmt(diff)}`;
+
     db.treasuryLogs.unshift({
       date: nowStr(),
-      desc: `إغلاق يومية — المتوقع: ${fmt(exp)} | الفعلي: ${fmt(act)} | الفرق: ${fmt(diff)}`,
+      desc: logDesc,
       method: 'cash',
       inAmt: diff > 0 ? diff : 0,
       outAmt: diff < 0 ? Math.abs(diff) : 0
     });
     db.wallets.cash = act;
+    db.dayCloseLogs.unshift({
+      id: closeId,
+      date: today,
+      timestamp: nowStr(),
+      expected: exp,
+      actual: act,
+      diff,
+      prevCash,
+      logDesc
+    });
     saveDB();
     renderTreasury();
     alert('تم تسجيل إغلاق اليومية وتسوية رصيد الدرج.');
+  }
+
+  function undoDayClose(closeId) {
+    ensureDayCloseLogs();
+    const idx = db.dayCloseLogs.findIndex(c => c.id === closeId);
+    if (idx === -1) return;
+    if (idx >= 2) {
+      alert('يمكن التراجع عن آخر إغلاقين يوميين فقط (خطوتين للوراء كحد أقصى).');
+      return;
+    }
+
+    const entry = db.dayCloseLogs[idx];
+    if (!confirm(`هل تريد التراجع عن إغلاق اليومية (${entry.date}) وإرجاع رصيد الكاش إلى (${fmt(entry.prevCash)} ج)؟`)) {
+      return;
+    }
+
+    db.wallets.cash = Number(entry.prevCash) || 0;
+    const logIdx = db.treasuryLogs.findIndex(l => l.desc === entry.logDesc && l.method === 'cash');
+    if (logIdx !== -1) {
+      db.treasuryLogs.splice(logIdx, 1);
+    }
+    db.dayCloseLogs.splice(idx, 1);
+
+    saveDB();
+    renderTreasury();
+    alert('تم التراجع عن إغلاق اليومية وإعادة رصيد الكاش السابق.');
   }
 
   function addTreasuryMove() {
@@ -7106,7 +7190,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v56.html';
+    return 'maarad-el-batal-v57.html';
   }
 
   function downloadWin7Shortcut() {
