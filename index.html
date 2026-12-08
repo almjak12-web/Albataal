@@ -1753,19 +1753,76 @@
     checkPeriodRollover(true);
   }
 
+  function calcCustomerReturnProfitImpact(retObj) {
+    if (!retObj || retObj.type !== 'مرتجع عميل') return 0;
+    const qty = Number(retObj.qty) || 0;
+    const val = Number(retObj.value) || 0;
+    if (qty <= 0 && val <= 0) return 0;
+
+    // Try to match an active non-voided sale containing this item to get exact original sold price & FIFO cost
+    const itemId = retObj.itemId;
+    const matchingSales = (db.sales || []).filter(s =>
+      !s.voided &&
+      (!retObj.customerId || s.customerId === retObj.customerId || retObj.party === 'عميل نقدي') &&
+      (s.lines || []).some(l => l.itemId === itemId)
+    );
+
+    if (matchingSales.length > 0) {
+      // Use the most recent matching sale line for this item
+      const s = matchingSales[0];
+      const line = (s.lines || []).find(l => l.itemId === itemId);
+      if (line) {
+        const lineQty = Math.max(1, Number(line.qty) || 1);
+        const lineSub = (Number(line.qty) || 0) * (Number(line.sellPrice) || 0);
+        const invSub = Number(s.subtotal) || lineSub;
+        const invDisc = Number(s.discount) || 0;
+        const discRatio = invSub > 0 ? Math.max(0, 1 - (invDisc / invSub)) : 1;
+        const origNetUnit = ((Number(line.sellPrice) || 0) * discRatio);
+        const origCostUnit = (Number(line.cogs) || 0) / lineQty;
+        const origProfitPerUnit = origNetUnit - origCostUnit;
+
+        const retUnitPrice = retObj.unitPrice !== undefined ? Number(retObj.unitPrice) : (qty > 0 ? (val / qty) : 0);
+        const retNetUnit = retUnitPrice * discRatio;
+        const retCostUnit = (Array.isArray(retObj.allocations) && retObj.allocations.length > 0)
+          ? (retObj.allocations.reduce((sum, a) => sum + ((Number(a.qty) || 0) * (Number(a.unitCost) || 0)), 0) / Math.max(1, qty))
+          : origCostUnit;
+        const retProfitPerUnit = retNetUnit - retCostUnit;
+
+        // Profit gained when sold minus profit lost/reversed on return
+        return (origProfitPerUnit - retProfitPerUnit) * qty;
+      }
+    }
+
+    // Fallback when no sale line is found: reverse full return value or net against batch cost
+    const retUnitPrice = retObj.unitPrice !== undefined ? Number(retObj.unitPrice) : (qty > 0 ? (val / qty) : 0);
+    const batchCostUnit = (Array.isArray(retObj.allocations) && retObj.allocations.length > 0)
+      ? (retObj.allocations.reduce((sum, a) => sum + ((Number(a.qty) || 0) * (Number(a.unitCost) || 0)), 0) / Math.max(1, qty))
+      : 0;
+    return (retUnitPrice - batchCostUnit) * qty;
+  }
+
+  function sumCustomerReturnsProfitImpact(predicateFn = null) {
+    const list = (db.returns || []).filter(r => r.type === 'مرتجع عميل' && (!predicateFn || predicateFn(r)));
+    return list.reduce((sum, r) => sum + calcCustomerReturnProfitImpact(r), 0);
+  }
+
   function calcPeriodStats() {
     const today = todayStr();
     const curMonth = monthStr();
     const validSales = db.sales.filter(s => !s.voided);
 
-    // Daily Gross Profit (sales profit only, NO expenses deducted)
+    const dailyRetImpact = sumCustomerReturnsProfitImpact(r => r.date === today);
+    const monthlyRetImpact = sumCustomerReturnsProfitImpact(r => (r.date || '').startsWith(curMonth));
+    const totalRetImpact = sumCustomerReturnsProfitImpact(null);
+
+    // Daily Gross Profit (sales profit minus returned profit impact, NO expenses deducted)
     const dailySales = validSales.filter(s => s.date === today);
-    const dailyProfit = dailySales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) + (Array.isArray(db.supplierDiscounts) ? db.supplierDiscounts.filter(d => d.date === today).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0) - (Array.isArray(db.customerDiscounts) ? db.customerDiscounts.filter(d => d.date === today).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0);
+    const dailyProfit = dailySales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) - dailyRetImpact + (Array.isArray(db.supplierDiscounts) ? db.supplierDiscounts.filter(d => d.date === today).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0) - (Array.isArray(db.customerDiscounts) ? db.customerDiscounts.filter(d => d.date === today).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0);
     const dailySalesTotal = dailySales.reduce((sum, s) => sum + (Number(s.netTotal) || 0), 0);
 
-    // Monthly Gross Profit (sales profit of current month only, NO expenses deducted)
+    // Monthly Gross Profit (sales profit of current month minus returned profit impact, NO expenses deducted)
     const monthlySales = validSales.filter(s => (s.date || '').startsWith(curMonth));
-    const monthlyGrossProfit = monthlySales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) + (Array.isArray(db.supplierDiscounts) ? db.supplierDiscounts.filter(d => (d.date || '').startsWith(curMonth)).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0) - (Array.isArray(db.customerDiscounts) ? db.customerDiscounts.filter(d => (d.date || '').startsWith(curMonth)).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0);
+    const monthlyGrossProfit = monthlySales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) - monthlyRetImpact + (Array.isArray(db.supplierDiscounts) ? db.supplierDiscounts.filter(d => (d.date || '').startsWith(curMonth)).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0) - (Array.isArray(db.customerDiscounts) ? db.customerDiscounts.filter(d => (d.date || '').startsWith(curMonth)).reduce((sum, d) => sum + (Number(d.amount) || 0), 0) : 0);
     const monthlySalesTotal = monthlySales.reduce((sum, s) => sum + (Number(s.netTotal) || 0), 0);
     const monthlyExpenses = db.expenses
       .filter(e => (e.date || '').startsWith(curMonth))
@@ -1788,8 +1845,8 @@
     const monthlyCustDisc = allCustDiscs.filter(d => (d.date || '').startsWith(curMonth)).reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
     const totalCustDisc = allCustDiscs.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
 
-    // All-time Cumulative Gross & Net Profit (includes supplier purchase discounts as store profit, and deducts customer settlement discounts)
-    const totalGrossProfit = validSales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) + totalSupDisc - totalCustDisc;
+    // All-time Cumulative Gross & Net Profit (deducts returned profit impact, includes supplier discounts, deducts customer settlement discounts)
+    const totalGrossProfit = validSales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) - totalRetImpact + totalSupDisc - totalCustDisc;
     const totalSalesTotal = validSales.reduce((sum, s) => sum + (Number(s.netTotal) || 0), 0);
     const totalExpenses = db.expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
     const totalNetProfit = totalGrossProfit - totalExpenses;
@@ -5719,9 +5776,10 @@
     };
 
     const validSales = db.sales.filter(s => !s.voided && filterFn(s.date));
+    const periodRetImpact = sumCustomerReturnsProfitImpact(r => filterFn(r.date));
     const totalSales = validSales.reduce((s, x) => s + x.netTotal, 0);
     const totalCOGS = validSales.reduce((s, x) => s + x.cogs, 0);
-    const grossProfit = totalSales - totalCOGS;
+    const grossProfit = (totalSales - totalCOGS) - periodRetImpact;
     const totalExpenses = db.expenses.filter(e => filterFn(e.date)).reduce((s, x) => s + x.amount, 0);
     const netProfit = grossProfit - totalExpenses;
 
@@ -7190,7 +7248,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v57.html';
+    return 'maarad-el-batal-v58.html';
   }
 
   function downloadWin7Shortcut() {
