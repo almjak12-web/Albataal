@@ -1012,8 +1012,12 @@
                 <div id="ret-cust-item-menu" class="combo-menu"></div>
               </div>
             </div>
-            <div class="form-group"><label>الكمية المرتجعة</label><input type="number" id="ret-cust-qty" min="1" value="1" /></div>
-            <div class="form-group"><label>سعر الرد للقطعة</label><input type="number" id="ret-cust-price" min="0" /></div>
+            <div class="form-group" id="ret-cust-unit-group" style="display:none;">
+              <label>وحدة الإرجاع</label>
+              <select id="ret-cust-unit-opt" onchange="onCustomerReturnUnitOptChange()"></select>
+            </div>
+            <div class="form-group"><label id="ret-cust-qty-label">الكمية المرتجعة</label><input type="number" id="ret-cust-qty" min="1" value="1" /></div>
+            <div class="form-group"><label id="ret-cust-price-label">سعر الرد للوحدة</label><input type="number" id="ret-cust-price" min="0" /></div>
           </div>
           <div class="form-row">
             <div class="form-group">
@@ -1326,6 +1330,28 @@
         </div>
         <div id="pwa-install-status" style="font-size:12px; color:#166534; margin-top:8px;"></div>
       </div>
+      <div class="card" style="margin-bottom:20px; border:1px solid #93c5fd; background:#eff6ff;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
+          <div>
+            <h3 style="margin:0; color:#1e3a8a;">💾 حفظ تلقائي محلي في مجلد (ملف محدث باستمرار + ملف بتاريخ كل يوم)</h3>
+            <p style="font-size:13px; color:#1e40af; margin:4px 0 0;">
+              يحدّث تلقائياً عند كل عملية ملفاً رئيسياً متجدداً (<code>maarad_el_batal_latest.json</code>) وملفاً بتاريخ اليوم (<code>maarad_el_batal_YYYY-MM-DD.json</code>) داخل المجلد الذي تحدده.
+            </p>
+          </div>
+          <span id="local-autobkp-badge" style="padding:5px 12px; border-radius:20px; font-size:12px; font-weight:800; background:#e2e8f0; color:#334155;">غير محدد</span>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="chooseLocalAutoBackupFolder()">📁 اختيار مجلد الحفظ التلقائي</button>
+          <button type="button" class="btn btn-success btn-sm" onclick="runLocalAutoBackupNow(true)">💾 حفظ الآن في المجلد</button>
+          <button type="button" class="btn btn-outline btn-sm" id="local-autobkp-perm-btn" style="display:none; border-color:#d97706; color:#92400e;" onclick="requestLocalBackupPermissionAndSave()">🔓 تأكيد إذن المجلد</button>
+          <button type="button" class="btn btn-outline btn-sm" style="border-color:#fca5a5; color:#991b1b;" onclick="clearLocalAutoBackupFolder()">فصل المجلد</button>
+        </div>
+
+        <div id="local-autobkp-folder-name" style="font-size:12.5px; font-weight:700; color:#0f172a; margin-top:10px;">المجلد المختار: لم يتم اختيار مجلد بعد</div>
+        <div id="local-autobkp-status" style="font-size:12px; color:#334155; margin-top:4px;">آخر حفظ محلي تلقائي: لم يتم بعد</div>
+      </div>
+
       <div class="grid-2">
         <div class="card">
           <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span> تصدير نسخة احتياطية (JSON)</h3>
@@ -1407,6 +1433,10 @@
             <input type="text" id="pay-modal-discount-note" placeholder="مثال: خصم تسوية عند السداد" />
           </div>
           <div id="pay-modal-settlement-summary" style="font-size:12px; color:#78350f; font-weight:700;"></div>
+        </div>
+        <div class="form-group" style="margin-bottom:12px;">
+          <label>ملاحظة / تذكير لعملية السداد (اختياري)</label>
+          <input type="text" id="pay-modal-note" placeholder="مثال: دفعة تحت الحساب / سداد جزء من فاتورة..." />
         </div>
         <div id="pay-modal-warning" class="alert alert-danger" style="display:none;"></div>
         <button type="button" class="btn btn-success" style="width:100%;justify-content:center;padding:11px;" onclick="confirmPaymentModal()">
@@ -1747,6 +1777,7 @@
     localStorage.removeItem(FB_LOCAL_CFG_KEY);
     clearInterval(cloudPollTimer);
     loadFirebaseConfigInputs();
+  loadPersistedDirHandleFromIDB();
     setCloudStatus("off", "☁️ السحابة: غير مفعّلة");
   }
 
@@ -1765,6 +1796,253 @@
     }
   }
 
+  // =========================================================================
+  // LOCAL FOLDER AUTO-BACKUP (Latest rolling file + Daily dated file)
+  // =========================================================================
+  const LOCAL_BKP_IDB_NAME = 'maarad_el_batal_local_bkp_db';
+  const LOCAL_BKP_STORE = 'handles';
+  const LOCAL_BKP_HANDLE_KEY = 'auto_backup_dir_handle';
+  const LOCAL_BKP_NAME_KEY = 'maarad_el_batal_local_bkp_name';
+
+  let localDirHandle = null;
+  let localAutoBackupTimer = null;
+  let lastLocalBackupTimeText = '';
+  let localNeedsPermission = false;
+
+  function openLocalBackupIDB() {
+    return new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) { reject(new Error('No IDB')); return; }
+      const req = indexedDB.open(LOCAL_BKP_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const dbObj = req.result;
+        if (!dbObj.objectStoreNames.contains(LOCAL_BKP_STORE)) {
+          dbObj.createObjectStore(LOCAL_BKP_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function persistDirHandleToIDB(handle) {
+    try {
+      const idbConn = await openLocalBackupIDB();
+      await new Promise((resolve, reject) => {
+        const tx = idbConn.transaction(LOCAL_BKP_STORE, 'readwrite');
+        tx.objectStore(LOCAL_BKP_STORE).put(handle, LOCAL_BKP_HANDLE_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (e) {}
+  }
+
+  async function loadPersistedDirHandleFromIDB() {
+    try {
+      const idbConn = await openLocalBackupIDB();
+      const handle = await new Promise((resolve, reject) => {
+        const tx = idbConn.transaction(LOCAL_BKP_STORE, 'readonly');
+        const req = tx.objectStore(LOCAL_BKP_STORE).get(LOCAL_BKP_HANDLE_KEY);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+      if (handle) {
+        localDirHandle = handle;
+        localStorage.setItem(LOCAL_BKP_NAME_KEY, handle.name || 'مجلد محدد');
+        if (typeof handle.queryPermission === 'function') {
+          const perm = await handle.queryPermission({ mode: 'readwrite' });
+          localNeedsPermission = (perm !== 'granted');
+        }
+      }
+    } catch (e) {}
+    updateLocalAutoBackupUI();
+  }
+
+  function updateLocalAutoBackupUI() {
+    const badge = document.getElementById('local-autobkp-badge');
+    const folderEl = document.getElementById('local-autobkp-folder-name');
+    const statusEl = document.getElementById('local-autobkp-status');
+    const permBtn = document.getElementById('local-autobkp-perm-btn');
+    const savedName = localStorage.getItem(LOCAL_BKP_NAME_KEY) || '';
+
+    if (folderEl) {
+      folderEl.textContent = localDirHandle
+        ? `المجلد المختار: ${localDirHandle.name || savedName || 'مجلد محدد'}`
+        : (savedName ? `المجلد المحفوظ: ${savedName} (يلزم إعادة اختيار المجلد أو تأكيد الإذن)` : 'المجلد المختار: لم يتم اختيار مجلد بعد');
+    }
+
+    if (permBtn) {
+      permBtn.style.display = (localDirHandle && localNeedsPermission) ? 'inline-flex' : 'none';
+    }
+
+    if (badge) {
+      if (!localDirHandle) {
+        badge.textContent = 'غير محدد';
+        badge.style.background = '#e2e8f0';
+        badge.style.color = '#334155';
+      } else if (localNeedsPermission) {
+        badge.textContent = 'بانتظار الإذن';
+        badge.style.background = '#fef3c7';
+        badge.style.color = '#92400e';
+      } else {
+        badge.textContent = 'نشط ✓ (تلقائي)';
+        badge.style.background = '#dcfce7';
+        badge.style.color = '#166534';
+      }
+    }
+
+    if (statusEl) {
+      const dKey = todayStr();
+      statusEl.textContent = lastLocalBackupTimeText
+        ? `آخر حفظ محلي تلقائي: ${lastLocalBackupTimeText} — الملفات: maarad_el_batal_latest.json و maarad_el_batal_${dKey}.json`
+        : `سيتم تحديث ملف (maarad_el_batal_latest.json) وملف اليوم (maarad_el_batal_${dKey}.json) تلقائياً بعد كل عملية.`;
+    }
+  }
+
+  async function chooseLocalAutoBackupFolder() {
+    if (typeof window.showDirectoryPicker !== 'function') {
+      alert('متصفحك الحالي لا يدعم اختيار مجلد مباشر للكتابة التلقائية. يمكنك استخدام زر «تصدير نسخة احتياطية (JSON)» أو فتح النظام من متصفح Chrome/Edge على الكمبيوتر.');
+      return;
+    }
+    try {
+      const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+      localDirHandle = handle;
+      localNeedsPermission = false;
+      localStorage.setItem(LOCAL_BKP_NAME_KEY, handle.name || 'مجلد الحفظ التلقائي');
+      await persistDirHandleToIDB(handle);
+      updateLocalAutoBackupUI();
+      await runLocalAutoBackupNow(true);
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      alert('تعذر الوصول إلى المجلد المختار.');
+    }
+  }
+
+  async function requestLocalBackupPermissionAndSave() {
+    if (!localDirHandle) {
+      await chooseLocalAutoBackupFolder();
+      return;
+    }
+    try {
+      if (typeof localDirHandle.requestPermission === 'function') {
+        const perm = await localDirHandle.requestPermission({ mode: 'readwrite' });
+        localNeedsPermission = (perm !== 'granted');
+      } else {
+        localNeedsPermission = false;
+      }
+      updateLocalAutoBackupUI();
+      if (!localNeedsPermission) {
+        await runLocalAutoBackupNow(true);
+      }
+    } catch (e) {
+      updateLocalAutoBackupUI();
+    }
+  }
+
+  async function ensureLocalBackupReadyForAction() {
+    if (!localDirHandle) return true;
+    try {
+      if (typeof localDirHandle.queryPermission === 'function') {
+        const qPerm = await localDirHandle.queryPermission({ mode: 'readwrite' });
+        if (qPerm === 'granted') {
+          localNeedsPermission = false;
+          updateLocalAutoBackupUI();
+          return true;
+        }
+      }
+      localNeedsPermission = true;
+      updateLocalAutoBackupUI();
+      if (typeof localDirHandle.requestPermission === 'function') {
+        const reqPerm = await localDirHandle.requestPermission({ mode: 'readwrite' });
+        if (reqPerm === 'granted') {
+          localNeedsPermission = false;
+          updateLocalAutoBackupUI();
+          return true;
+        }
+      }
+      alert('تم إيقاف التسجيل مؤقتاً: يجب الموافقة على إذن الكتابة في مجلد الحفظ التلقائي (' + (localDirHandle.name || 'المجلد المحدد') + ') قبل تسجيل أي عملية.');
+      return false;
+    } catch (e) {
+      alert('يرجى تأكيد إذن الكتابة على مجلد الحفظ التلقائي أولاً قبل تسجيل أي عملية.');
+      return false;
+    }
+  }
+
+  async function writeBackupFileInHandle(dirHandle, fileName, jsonText) {
+    const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(jsonText);
+    await writable.close();
+  }
+
+  async function runLocalAutoBackupNow(showAlertOnManual = false) {
+    if (!localDirHandle) {
+      if (showAlertOnManual) {
+        alert('يرجى الضغط على «اختيار مجلد الحفظ التلقائي» أولاً.');
+      }
+      return false;
+    }
+    try {
+      if (typeof localDirHandle.queryPermission === 'function') {
+        const qPerm = await localDirHandle.queryPermission({ mode: 'readwrite' });
+        if (qPerm !== 'granted') {
+          localNeedsPermission = true;
+          updateLocalAutoBackupUI();
+          if (showAlertOnManual) {
+            await requestLocalBackupPermissionAndSave();
+          }
+          return false;
+        }
+      }
+      localNeedsPermission = false;
+      const serialized = JSON.stringify(db, null, 2);
+      const dayKey = todayStr();
+      const latestFileName = 'maarad_el_batal_latest.json';
+      const dailyFileName = `maarad_el_batal_${dayKey}.json`;
+
+      await writeBackupFileInHandle(localDirHandle, latestFileName, serialized);
+      await writeBackupFileInHandle(localDirHandle, dailyFileName, serialized);
+
+      lastLocalBackupTimeText = formatCloudTimestamp(new Date());
+      updateLocalAutoBackupUI();
+      if (showAlertOnManual) {
+        alert(`تم حفظ النسخة الاحتياطية في المجلد (${localDirHandle.name}) بملفي (${latestFileName}) و (${dailyFileName}).`);
+      }
+      return true;
+    } catch (err) {
+      localNeedsPermission = true;
+      updateLocalAutoBackupUI();
+      if (showAlertOnManual) {
+        alert('تعذر الكتابة داخل المجلد. اضغط «تأكيد إذن المجلد» أو أعد اختيار المجلد.');
+      }
+      return false;
+    }
+  }
+
+  function scheduleLocalAutoBackup() {
+    if (!localDirHandle || localNeedsPermission) return;
+    clearTimeout(localAutoBackupTimer);
+    localAutoBackupTimer = setTimeout(() => {
+      runLocalAutoBackupNow(false);
+    }, 1200);
+  }
+
+  async function clearLocalAutoBackupFolder() {
+    if (!confirm('فصل مجلد الحفظ التلقائي المحلي؟ (لن يتم حذف الملفات المحفوظة داخل المجلد)')) return;
+    localDirHandle = null;
+    localNeedsPermission = false;
+    localStorage.removeItem(LOCAL_BKP_NAME_KEY);
+    try {
+      const idbConn = await openLocalBackupIDB();
+      await new Promise((resolve) => {
+        const tx = idbConn.transaction(LOCAL_BKP_STORE, 'readwrite');
+        tx.objectStore(LOCAL_BKP_STORE).delete(LOCAL_BKP_HANDLE_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    } catch (e) {}
+    updateLocalAutoBackupUI();
+  }
+
   function saveDB() {
     ensureMetaStamp();
     if (!isApplyingRemoteState) {
@@ -1772,6 +2050,7 @@
     }
     localStorage.setItem(DB_KEY, JSON.stringify(db));
     scheduleCloudPush();
+    scheduleLocalAutoBackup();
   }
 
   function loadDB() {
@@ -2392,7 +2671,8 @@
     }
   }
 
-  function addNewItem() {
+  async function addNewItem() {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const name = document.getElementById('inv-name').value.trim();
     const brand = document.getElementById('inv-brand').value.trim();
     const unitMode = document.getElementById('inv-unit-mode')?.value || 'unit';
@@ -2519,7 +2799,8 @@
     finalEl.value = getItemFinalPrice(item);
   }
 
-  function addBatchToExistingItem() {
+  async function addBatchToExistingItem() {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const itemId = document.getElementById('batch-add-item').value;
     const rawQty = parseFloat(document.getElementById('batch-add-qty').value) || 0;
     const rawCost = parseFloat(document.getElementById('batch-add-cost').value);
@@ -3439,7 +3720,8 @@
     updatePaymentSplit();
   }
 
-  function submitSale() {
+  async function submitSale() {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     if (!saleCart.length) { alert('الفاتورة فارغة!'); return; }
 
     const subtotal = saleCart.reduce((s, l) => s + l.qty * l.sellPrice, 0);
@@ -3539,7 +3821,8 @@
     alert(`تم حفظ الفاتورة ${invId} بنجاح!`);
   }
 
-  function voidSaleInvoice(invId) {
+  async function voidSaleInvoice(invId) {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const sale = db.sales.find(s => s.id === invId);
     if (!sale || sale.voided) return;
     if (!confirm(`هل تريد إلغاء الفاتورة ${invId} بحركة عكسية؟ سيتم إعادة الكميات لنفس دفعاتها وخصم التحصيل من الخزنة/العميل.`)) return;
@@ -3701,7 +3984,8 @@
     if (credEl) credEl.value = cred.toFixed(2);
   }
 
-  function saveEditedSaleInvoice(invId) {
+  async function saveEditedSaleInvoice(invId) {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const sale = db.sales.find(s => s.id === invId);
     if (!sale || sale.voided) return;
     if (!editSaleDraftLines.length) {
@@ -4191,7 +4475,8 @@
   }
 
   // CUSTOMERS & SUPPLIERS
-  function addCustomer() {
+  async function addCustomer() {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const name = document.getElementById('cust-name').value.trim();
     const phone = document.getElementById('cust-phone').value.trim();
     const openDebtRaw = parseFloat(document.getElementById('cust-opening-debt')?.value) || 0;
@@ -4252,8 +4537,10 @@
     const discWrap = document.getElementById('pay-modal-cust-discount-wrap');
     const discInp = document.getElementById('pay-modal-discount');
     const discNoteInp = document.getElementById('pay-modal-discount-note');
+    const payNoteInp = document.getElementById('pay-modal-note');
     if (discInp) discInp.value = 0;
     if (discNoteInp) discNoteInp.value = '';
+    if (payNoteInp) payNoteInp.value = '';
     if (discWrap) {
       discWrap.style.display = ctx.mode === 'customer' ? 'block' : 'none';
     }
@@ -4318,9 +4605,11 @@
 
   function confirmPaymentModal() {
     if (!pendingPaymentCtx) return;
+    if (!Array.isArray(db.paymentLogs)) db.paymentLogs = [];
     const amt = parseFloat(document.getElementById('pay-modal-amount').value);
     const cleanAmt = (!isNaN(amt) && amt > 0) ? amt : 0;
     const mKey = document.getElementById('pay-modal-selected-method').value || 'cash';
+    const payNote = (document.getElementById('pay-modal-note')?.value || '').trim();
 
     if (pendingPaymentCtx.mode === 'customer') {
       const discRaw = parseFloat(document.getElementById('pay-modal-discount')?.value) || 0;
@@ -4352,9 +4641,21 @@
       if (cleanAmt > 0) {
         c.totalPaid = (Number(c.totalPaid) || 0) + cleanAmt;
         db.wallets[mKey] = (Number(db.wallets[mKey]) || 0) + cleanAmt;
+        const payCode = 'PAY-' + (Date.now().toString().slice(-6));
+        db.paymentLogs.unshift({
+          id: payCode,
+          mode: 'customer',
+          partyId: c.id,
+          partyName: c.name,
+          date: todayStr(),
+          timestamp: nowStr(),
+          amount: cleanAmt,
+          method: mKey,
+          note: payNote
+        });
         const logDesc = cleanDisc > 0
-          ? `تحصيل من العميل: ${c.name} (خصم تسوية: ${fmt(cleanDisc)} ج)`
-          : `تحصيل مديونية من العميل: ${c.name}`;
+          ? `تحصيل من العميل: ${c.name} (خصم تسوية: ${fmt(cleanDisc)} ج)${payNote ? ' — ' + payNote : ''}`
+          : `تحصيل مديونية من العميل: ${c.name}${payNote ? ' — ' + payNote : ''}`;
         db.treasuryLogs.unshift({ date: nowStr(), desc: logDesc, method: mKey, inAmt: cleanAmt, outAmt: 0 });
       }
 
@@ -4376,7 +4677,19 @@
       }
       s.totalPaid += amt;
       db.wallets[mKey] -= amt;
-      db.treasuryLogs.unshift({ date: nowStr(), desc: `سداد للمورد: ${s.name}`, method: mKey, inAmt: 0, outAmt: amt });
+      const payCode = 'PAY-' + (Date.now().toString().slice(-6));
+      db.paymentLogs.unshift({
+        id: payCode,
+        mode: 'supplier',
+        partyId: s.id,
+        partyName: s.name,
+        date: todayStr(),
+        timestamp: nowStr(),
+        amount: amt,
+        method: mKey,
+        note: payNote
+      });
+      db.treasuryLogs.unshift({ date: nowStr(), desc: `سداد للمورد: ${s.name}${payNote ? ' — ' + payNote : ''}`, method: mKey, inAmt: 0, outAmt: amt });
       saveDB();
       closePaymentModal();
       refreshAll();
@@ -4537,9 +4850,42 @@
     });
   }
 
+  function renderInvoiceLineDetailsHtml(s) {
+    const subTotal = Number(s.subtotal !== undefined ? s.subtotal : (s.lines || []).reduce((acc, x) => acc + ((Number(x.qty) || 0) * (Number(x.sellPrice) || 0)), 0));
+    const discVal = Number(s.discount) || 0;
+    const linesHtml = (s.lines || []).map(l => {
+      const it = db.items.find(i => i.id === l.itemId);
+      const itemName = it ? it.name : (l.itemName || l.itemId);
+      const itemBrand = it && it.brand ? it.brand : '';
+      const qty = Number(l.qty) || 0;
+      const uPrice = Number(l.sellPrice) || 0;
+      const uTag = l.unitLabel ? ` [${l.unitLabel}]` : '';
+      const brandPart = itemBrand ? ` (${itemBrand})` : '';
+      return `<div style="padding:1px 0;">
+        <strong>${itemName}${uTag}</strong>${brandPart ? `<span style="color:#475569;">${brandPart}</span>` : ''} — <strong>${qty} × ${fmt(uPrice)} ج</strong>
+      </div>`;
+    }).join('') || '-';
+    const invTotalSummary = `<div style="margin-top:4px; padding-top:3px; border-top:1px dashed #cbd5e1; font-size:11.5px; color:#0f172a;">
+      <strong>إجمالي الفاتورة:</strong> <strong>${fmt(subTotal)} ج</strong>${discVal > 0 ? ` <span style="color:#b45309;">(خصم: ${fmt(discVal)} ج)</span>` : ''}
+    </div>`;
+    return linesHtml + invTotalSummary;
+  }
+
+  function toggleVoidedCustomerOps() {
+    const box = document.getElementById('cust-stmt-voided-box');
+    const btn = document.getElementById('cust-stmt-voided-btn');
+    if (!box || !btn) return;
+    const isHidden = box.style.display === 'none';
+    box.style.display = isHidden ? 'block' : 'none';
+    const cnt = btn.getAttribute('data-count') || '0';
+    btn.textContent = isHidden ? `إخفاء العمليات الملغاة (${cnt})` : `عرض العمليات الملغاة (${cnt})`;
+  }
+
   function viewCustomerStatement(custId) {
     const c = db.customers.find(x => x.id === custId);
-    const invs = db.sales.filter(s => s.customerId === custId);
+    const allCustInvs = db.sales.filter(s => s.customerId === custId);
+    const activeInvs = allCustInvs.filter(s => !s.voided);
+    const voidedInvs = allCustInvs.filter(s => !!s.voided);
     const custRets = (db.returns || []).filter(r =>
       r.type === 'مرتجع عميل' && (r.customerId === custId || (!r.customerId && r.party === c.name))
     );
@@ -4551,33 +4897,16 @@
     if (openDebt > 0) {
       tableHtml += `<tr style="background:#fffbeb;"><td><strong>رصيد بداية (آجل سابق)</strong></td><td>-</td><td>رصيد آجل سابق من قبل النظام</td><td>${fmt(openDebt)} ج</td><td>0.00 ج</td><td>${fmt(openDebt)} ج</td><td>رصيد افتتاحي</td></tr>`;
     }
-    invs.forEach(s => {
+    activeInvs.forEach(s => {
       const paid = s.payments.cash + s.payments.vfcash + s.payments.instapay;
-      const subTotal = Number(s.subtotal !== undefined ? s.subtotal : (s.lines || []).reduce((acc, x) => acc + ((Number(x.qty) || 0) * (Number(x.sellPrice) || 0)), 0));
-      const discVal = Number(s.discount) || 0;
-      const linesHtml = (s.lines || []).map(l => {
-        const it = db.items.find(i => i.id === l.itemId);
-        const itemName = it ? it.name : (l.itemName || l.itemId);
-        const itemBrand = it && it.brand ? it.brand : '';
-        const qty = Number(l.qty) || 0;
-        const uPrice = Number(l.sellPrice) || 0;
-        const uTag = l.unitLabel ? ` [${l.unitLabel}]` : '';
-        const brandPart = itemBrand ? ` (${itemBrand})` : '';
-        return `<div style="padding:1px 0;">
-          <strong>${itemName}${uTag}</strong>${brandPart ? `<span style="color:#475569;">${brandPart}</span>` : ''} — <strong>${qty} × ${fmt(uPrice)} ج</strong>
-        </div>`;
-      }).join('') || '-';
-      const invTotalSummary = `<div style="margin-top:4px; padding-top:3px; border-top:1px dashed #cbd5e1; font-size:11.5px; color:#0f172a;">
-        <strong>إجمالي الفاتورة:</strong> <strong>${fmt(subTotal)} ج</strong>${discVal > 0 ? ` <span style="color:#b45309;">(خصم: ${fmt(discVal)} ج)</span>` : ''}
-      </div>`;
       tableHtml += `<tr>
         <td><strong>${s.id}</strong></td>
         <td>${s.date}</td>
-        <td style="font-size:12px; line-height:1.4;">${linesHtml}${invTotalSummary}</td>
+        <td style="font-size:12px; line-height:1.4;">${renderInvoiceLineDetailsHtml(s)}</td>
         <td>${fmt(s.netTotal)} ج</td>
         <td>${fmt(paid)} ج</td>
         <td>${fmt(s.payments.credit)} ج</td>
-        <td>${s.voided ? 'ملغاة' : 'معتمدة'}</td>
+        <td>معتمدة</td>
       </tr>`;
     });
     custRets.forEach((r, idx) => {
@@ -4599,6 +4928,18 @@
         <td>مرتجع</td>
       </tr>`;
     });
+    const custPays = (db.paymentLogs || []).filter(p => p.mode === 'customer' && (p.partyId === custId || (!p.partyId && p.partyName === c.name)));
+    custPays.forEach(p => {
+      tableHtml += `<tr style="background:#f0fdf4; color:#14532d;">
+        <td><strong>${p.id || 'تحصيل'} — عملية سداد</strong></td>
+        <td>${p.date}${p.timestamp ? `<br><small style="color:#475569;">${p.timestamp}</small>` : ''}</td>
+        <td style="font-size:12px;"><strong>تحصيل سداد (${methodLabel(p.method)})</strong>${p.note ? `<div style="margin-top:2px; color:#166534;">ملاحظة: <strong>${p.note}</strong></div>` : ''}</td>
+        <td>0.00 ج</td>
+        <td><strong>${fmt(p.amount)} ج</strong></td>
+        <td><strong>-${fmt(p.amount)} ج (سداد)</strong></td>
+        <td>سداد</td>
+      </tr>`;
+    });
     const custDiscs = (db.customerDiscounts || []).filter(d => d.customerId === custId || (!d.customerId && d.customerName === c.name));
     custDiscs.forEach(d => {
       tableHtml += `<tr style="background:#fffbeb; color:#92400e;">
@@ -4611,23 +4952,52 @@
         <td>خصم سداد</td>
       </tr>`;
     });
-    if (!invs.length && !custRets.length && !custDiscs.length && openDebt <= 0) {
-      tableHtml += `<tr><td colspan="7" style="text-align:center;color:var(--muted);">لا توجد فواتير أو مرتجعات مسجلة لهذا العميل بعد.</td></tr>`;
+    if (!activeInvs.length && !custRets.length && !custPays.length && !custDiscs.length && openDebt <= 0) {
+      tableHtml += `<tr><td colspan="7" style="text-align:center;color:var(--muted);">لا توجد فواتير أو عمليات مسجلة لهذا العميل بعد.</td></tr>`;
     }
     tableHtml += `</tbody></table>`;
+
+    let voidedSectionHtml = '';
+    if (voidedInvs.length > 0) {
+      let voidRows = '';
+      voidedInvs.forEach(s => {
+        const paid = s.payments.cash + s.payments.vfcash + s.payments.instapay;
+        voidRows += `<tr style="background:#f8fafc; color:#475569;">
+          <td><strong>${s.id}</strong></td>
+          <td>${s.date}</td>
+          <td style="font-size:12px; line-height:1.4;">${renderInvoiceLineDetailsHtml(s)}</td>
+          <td>${fmt(s.netTotal)} ج</td>
+          <td>${fmt(paid)} ج</td>
+          <td>${fmt(s.payments.credit)} ج</td>
+          <td><span class="badge-void">ملغاة عكسياً</span></td>
+        </tr>`;
+      });
+      voidedSectionHtml = `
+        <div style="margin-top:14px;">
+          <button type="button" id="cust-stmt-voided-btn" data-count="${voidedInvs.length}" class="btn btn-outline btn-sm" onclick="toggleVoidedCustomerOps()">
+            عرض العمليات الملغاة (${voidedInvs.length})
+          </button>
+          <div id="cust-stmt-voided-box" style="display:none; margin-top:10px; border:1px solid #cbd5e1; border-radius:8px; padding:10px; background:#f8fafc;">
+            <div style="font-size:12.5px; font-weight:700; color:#475569; margin-bottom:6px;">سجل العمليات الملغاة عكسياً (مستبعدة من الحساب والطباعة):</div>
+            <table><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>الأصناف</th><th>الصافي</th><th>المدفوع</th><th>الآجل</th><th>الحالة</th></tr></thead><tbody>${voidRows}</tbody></table>
+          </div>
+        </div>
+      `;
+    }
 
     const meta = `<strong>اسم العميل:</strong> ${c.name} &nbsp;|&nbsp; <strong>الهاتف:</strong> ${c.phone || '-'}`;
     const returnsSummary = totalReturnsAll > 0
       ? ` &nbsp;|&nbsp; <strong>إجمالي المرتجعات:</strong> <span style="color:#b45309;">${fmt(totalReturnsAll)} ج</span>`
       : '';
     const footer = `<strong>صافي المسحوبات بعد المرتجع:</strong> ${fmt(c.totalBought)} ج${returnsSummary} &nbsp;|&nbsp; <strong>إجمالي المسدد:</strong> ${fmt(c.totalPaid)} ج &nbsp;|&nbsp; <strong>المديونية المتبقية:</strong> <span style="color:#dc2626;">${fmt(rem)} ج</span>`;
-    const modalHtml = `<p>${meta}</p>${tableHtml}<p style="margin-top:12px;">${footer}</p>`;
+    const modalHtml = `<p>${meta}</p>${tableHtml}<p style="margin-top:12px;">${footer}</p>${voidedSectionHtml}`;
     const printable = wrapA4Document(`كشف حساب عميل: ${c.name}`, meta, tableHtml, footer);
 
     openModal('كشف حساب عميل: ' + c.name, modalHtml, printable);
   }
 
-  function addSupplier() {
+  async function addSupplier() {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const name = document.getElementById('sup-name').value.trim();
     const phone = document.getElementById('sup-phone').value.trim();
     const openDebtRaw = parseFloat(document.getElementById('sup-opening-debt')?.value) || 0;
@@ -4683,7 +5053,8 @@
     if (prev && db.suppliers.some(s => s.id === prev)) sel.value = prev;
   }
 
-  function addSupplierDiscount() {
+  async function addSupplierDiscount() {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const supId = document.getElementById('sup-disc-id')?.value || '';
     const amt = parseFloat(document.getElementById('sup-disc-amount')?.value);
     const reason = (document.getElementById('sup-disc-reason')?.value || '').trim();
@@ -4911,6 +5282,17 @@
         <td><strong>-${fmt(r.value)} ج</strong></td>
       </tr>`;
     });
+    const supPays = (db.paymentLogs || []).filter(p => p.mode === 'supplier' && (p.partyId === supId || (!p.partyId && p.partyName === s.name)));
+    supPays.forEach(p => {
+      tableHtml += `<tr style="background:#eff6ff; color:#1e3a8a;">
+        <td><strong>${p.id || 'سداد'} — دفعة سداد</strong></td>
+        <td>${p.date}${p.timestamp ? `<br><small style="color:#475569;">${p.timestamp}</small>` : ''}</td>
+        <td><strong>سداد دفعة (${methodLabel(p.method)})</strong>${p.note ? `<div style="margin-top:2px; color:#1d4ed8; font-size:12px;">ملاحظة: <strong>${p.note}</strong></div>` : ''}</td>
+        <td>-</td>
+        <td>-</td>
+        <td><strong>-${fmt(p.amount)} ج</strong></td>
+      </tr>`;
+    });
     const supDiscs = (db.supplierDiscounts || []).filter(d => d.supplierId === supId || (!d.supplierId && d.supplierName === s.name));
     supDiscs.forEach(d => {
       tableHtml += `<tr style="background:#f0fdf4; color:#166534;">
@@ -5009,7 +5391,8 @@
     if (!Array.isArray(db.dayCloseLogs)) db.dayCloseLogs = [];
   }
 
-  function recordDayClose() {
+  async function recordDayClose() {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     ensureDayCloseLogs();
     const today = todayStr();
     const alreadyClosedToday = db.dayCloseLogs.some(c => c.date === today);
@@ -5074,7 +5457,8 @@
     alert('تم التراجع عن إغلاق اليومية وإعادة رصيد الكاش السابق.');
   }
 
-  function addTreasuryMove() {
+  async function addTreasuryMove() {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const type = document.getElementById('tr-type').value;
     const method = document.getElementById('tr-method').value;
     const amt = parseFloat(document.getElementById('tr-amount').value);
@@ -5106,7 +5490,8 @@
     return changed;
   }
 
-  function addExpense() {
+  async function addExpense() {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const cat = document.getElementById('exp-cat').value;
     const amt = parseFloat(document.getElementById('exp-amount').value);
     const method = document.getElementById('exp-method').value;
@@ -5170,7 +5555,8 @@
     openModal('تعديل مصروف تشغيلي', html);
   }
 
-  function saveEditedExpense(expId) {
+  async function saveEditedExpense(expId) {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const exp = db.expenses.find(x => x.id === expId);
     if (!exp) return;
 
@@ -5213,7 +5599,8 @@
     refreshAll();
   }
 
-  function deleteExpense(expId) {
+  async function deleteExpense(expId) {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     ensureExpenseIds();
     const idx = db.expenses.findIndex(x => x.id === expId);
     if (idx === -1) return;
@@ -5263,22 +5650,72 @@
   }
 
   // RETURNS
-  function onCustomerReturnItemSelected(itemId) {
+  function syncCustomerReturnUnitUI(itemId, preserveOpt = '') {
+    const grp = document.getElementById('ret-cust-unit-group');
+    const sel = document.getElementById('ret-cust-unit-opt');
+    const qtyLbl = document.getElementById('ret-cust-qty-label');
+    const priceLbl = document.getElementById('ret-cust-price-label');
     const priceInp = document.getElementById('ret-cust-price');
-    if (!priceInp) return;
+    if (!grp || !sel || !priceInp) return;
+
     if (!itemId) {
+      grp.style.display = 'none';
+      sel.innerHTML = '';
+      if (qtyLbl) qtyLbl.textContent = 'الكمية المرتجعة';
+      if (priceLbl) priceLbl.textContent = 'سعر الرد للوحدة';
       priceInp.value = '';
       return;
     }
+
     const item = db.items.find(i => i.id === itemId);
     if (!item) return;
     const mode = getItemUnitMode(item);
-    const defaultPrice = mode === 'set'
-      ? calcOptionSellPrice(item, 'single', 'sellPrice')
-      : (mode === 'hose'
-        ? calcOptionSellPrice(item, 'meter', 'sellPrice')
-        : (Number(item.sellPrice) || 0));
-    priceInp.value = defaultPrice;
+
+    if (mode === 'hose') {
+      const f = getItemFactor(item); // 4 quarters per meter
+      const opts = [
+        { key: 'quarter', label: 'ربع متر (0.25 م)' },
+        { key: 'half', label: 'نصف متر (0.50 م)' },
+        { key: 'meter', label: 'متر كامل (1 م)' }
+      ];
+      grp.style.display = '';
+      sel.innerHTML = opts.map(o => `<option value="${o.key}">${o.label}</option>`).join('');
+      const chosen = (preserveOpt && opts.some(o => o.key === preserveOpt)) ? preserveOpt : 'quarter';
+      sel.value = chosen;
+      if (qtyLbl) qtyLbl.textContent = `العدد (${getOptionLabelAr(item, chosen)})`;
+      if (priceLbl) priceLbl.textContent = `سعر الرد (${getOptionLabelAr(item, chosen)})`;
+      priceInp.value = calcOptionSellPrice(item, chosen, 'sellPrice');
+    } else if (mode === 'set') {
+      const f = getItemFactor(item);
+      const opts = [
+        { key: 'single', label: `فردة واحدة (1 من ${f})` },
+        { key: 'full', label: `طقم كامل (${f} قطع)` }
+      ];
+      grp.style.display = '';
+      sel.innerHTML = opts.map(o => `<option value="${o.key}">${o.label}</option>`).join('');
+      const chosen = (preserveOpt && opts.some(o => o.key === preserveOpt)) ? preserveOpt : 'single';
+      sel.value = chosen;
+      if (qtyLbl) qtyLbl.textContent = `العدد (${getOptionLabelAr(item, chosen)})`;
+      if (priceLbl) priceLbl.textContent = `سعر الرد (${getOptionLabelAr(item, chosen)})`;
+      priceInp.value = calcOptionSellPrice(item, chosen, 'sellPrice');
+    } else {
+      grp.style.display = 'none';
+      sel.innerHTML = `<option value="unit">قطعة</option>`;
+      sel.value = 'unit';
+      if (qtyLbl) qtyLbl.textContent = 'الكمية المرتجعة';
+      if (priceLbl) priceLbl.textContent = 'سعر الرد للقطعة';
+      priceInp.value = Number(item.sellPrice) || 0;
+    }
+  }
+
+  function onCustomerReturnItemSelected(itemId) {
+    syncCustomerReturnUnitUI(itemId);
+  }
+
+  function onCustomerReturnUnitOptChange() {
+    const itemId = document.getElementById('ret-cust-item')?.value || '';
+    const optKey = document.getElementById('ret-cust-unit-opt')?.value || '';
+    syncCustomerReturnUnitUI(itemId, optKey);
   }
 
   function ensureReturnIds() {
@@ -5355,7 +5792,8 @@
     return true;
   }
 
-  function submitCustomerReturn() {
+  async function submitCustomerReturn() {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const itemId = document.getElementById('ret-cust-item').value;
     const qty = parseInt(document.getElementById('ret-cust-qty').value) || 0;
     const price = parseFloat(document.getElementById('ret-cust-price').value) || 0;
@@ -5374,8 +5812,13 @@
 
     const item = db.items.find(i => i.id === itemId);
     if (!item) return;
+    const optKey = document.getElementById('ret-cust-unit-opt')?.value || (getItemUnitMode(item) === 'hose' ? 'quarter' : (getItemUnitMode(item) === 'set' ? 'single' : 'unit'));
+    const unitFactor = getOptionBaseUnits(item, optKey);
+    const optLabel = getOptionLabelAr(item, optKey);
+    const baseReturnQty = qty * unitFactor;
+    const baseUnitCostApprox = unitFactor > 0 ? (price / unitFactor) : price;
     const totalVal = qty * price;
-    const allocs = applyReturnStockEffect(itemId, qty, price);
+    const allocs = applyReturnStockEffect(itemId, baseReturnQty, baseUnitCostApprox);
 
     let partyName = 'عميل نقدي';
     let linkedCustId = null;
@@ -5405,8 +5848,11 @@
       customerId: linkedCustId,
       party: partyName,
       itemId: item.id,
-      itemName: item.name,
-      qty,
+      itemName: `${item.name} [${optLabel}]`,
+      qty: baseReturnQty,
+      displayQty: qty,
+      unitFactor,
+      unitLabel: optLabel,
       unitPrice: price,
       value: totalVal,
       method,
@@ -5417,7 +5863,8 @@
     alert('تم تسجيل مرتجع العميل وتحديث المخزون والحسابات.');
   }
 
-  function submitSupplierReturn() {
+  async function submitSupplierReturn() {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const supId = document.getElementById('ret-sup-id').value;
     const itemId = document.getElementById('ret-sup-item').value;
     const qty = parseInt(document.getElementById('ret-sup-qty').value) || 0;
@@ -5529,7 +5976,8 @@
     if (grp) grp.style.display = m === 'credit' ? '' : 'none';
   }
 
-  function saveEditedCustomerReturn(retId) {
+  async function saveEditedCustomerReturn(retId) {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const r = db.returns.find(x => x.id === retId);
     if (!r) return;
 
@@ -5608,7 +6056,8 @@
     alert('تم تحديث مرتجع العميل بنجاح.');
   }
 
-  function saveEditedSupplierReturn(retId) {
+  async function saveEditedSupplierReturn(retId) {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const r = db.returns.find(x => x.id === retId);
     if (!r) return;
 
@@ -5665,7 +6114,8 @@
     alert('تم تحديث مرتجع المورد بنجاح.');
   }
 
-  function deleteReturnEntry(retId) {
+  async function deleteReturnEntry(retId) {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     ensureReturnIds();
     const idx = db.returns.findIndex(x => x.id === retId);
     if (idx === -1) return;
@@ -6414,7 +6864,8 @@
     updateStocktakeSummary(buildStockMap());
   }
 
-  function applyStocktake() {
+  async function applyStocktake() {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const stockMap = buildStockMap();
     const candidates = [];
     for (let i = 0; i < db.items.length; i++) {
@@ -6905,7 +7356,8 @@
   }
 
   // SHORTAGES & WANTED ITEMS (NEW UNREGISTERED ITEMS REMINDER)
-  function addWantedItem() {
+  async function addWantedItem() {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     const name = document.getElementById('req-name').value.trim();
     const brand = document.getElementById('req-brand').value.trim();
     const qty = parseInt(document.getElementById('req-qty').value) || 1;
@@ -7149,7 +7601,8 @@
     if (!Array.isArray(db.loans)) db.loans = [];
   }
 
-  function addLoan() {
+  async function addLoan() {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     ensureLoansArray();
     const party = (document.getElementById('loan-party')?.value || '').trim();
     const amt = parseFloat(document.getElementById('loan-amount')?.value);
@@ -7230,7 +7683,8 @@
     openModal('سداد سلفة — ' + ln.party, html);
   }
 
-  function confirmRepayLoan(loanId) {
+  async function confirmRepayLoan(loanId) {
+    if (!(await ensureLocalBackupReadyForAction())) return;
     ensureLoansArray();
     const ln = db.loans.find(x => x.id === loanId);
     if (!ln) return;
@@ -7513,7 +7967,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v60.html';
+    return 'maarad-el-batal-v65.html';
   }
 
   function downloadWin7Shortcut() {
