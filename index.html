@@ -909,10 +909,17 @@
     <section id="sec-loans" class="section">
       <div class="grid-4" id="loans-kpis"></div>
       <div class="card" style="margin-bottom:20px;">
-        <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span> تسجيل سلفة جديدة (تزيد رصيد الخزنة / المحفظة فوراً)</h3>
+        <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span> تسجيل سلفة جديدة (سلفة للخزنة أو تسليف من المحل لشخص)</h3>
         <div class="form-row">
+          <div class="form-group">
+            <label>نوع السلفة *</label>
+            <select id="loan-direction" onchange="onLoanDirectionChange()">
+              <option value="borrow" selected>سلفة مستلمة للخزنة (من شخص/جهة)</option>
+              <option value="lend">تسليف من المحل لشخص (طالع من الدرج/الوسيلة)</option>
+            </select>
+          </div>
           <div class="form-group" style="flex:2;">
-            <label>الجهة / الشخص الذي أخذت منه السلفة *</label>
+            <label id="loan-party-label">الجهة / الشخص الذي أخذت منه السلفة *</label>
             <input type="text" id="loan-party" placeholder="مثال: اسم الشخص أو المحفظة أو الزميل..." />
           </div>
           <div class="form-group">
@@ -920,33 +927,36 @@
             <input type="number" id="loan-amount" min="0.01" step="any" placeholder="مثال: 5000" />
           </div>
           <div class="form-group">
-            <label>وسيلة استلام السلفة</label>
+            <label id="loan-method-label">وسيلة استلام السلفة</label>
             <select id="loan-method">
               <option value="cash">كاش (الدرج)</option>
               <option value="vfcash">Vodafone Cash</option>
               <option value="instapay">InstaPay</option>
             </select>
           </div>
-          <div class="form-group" style="flex:2;">
+        </div>
+        <div class="form-row" style="margin-bottom:0;">
+          <div class="form-group" style="flex:3;">
             <label>ملاحظة / غرض السلفة</label>
-            <input type="text" id="loan-note" placeholder="مثال: لتكملة تحويل أو سيولة مؤقتة..." />
+            <input type="text" id="loan-note" placeholder="مثال: سلفة من الدرج لحين الرد / سيولة مؤقتة..." />
           </div>
-          <button class="btn btn-success" onclick="addLoan()">استلام السلفة للخزنة</button>
+          <button type="button" class="btn btn-success" id="loan-submit-btn" onclick="addLoan()">استلام السلفة للخزنة</button>
         </div>
       </div>
 
       <div class="card">
-        <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg></span> سجل السلف وسدادها (يُخصم السداد من الخزنة / المحفظة)</h3>
+        <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg></span> سجل السلف وسدادها / تحصيلها</h3>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>التاريخ</th>
+                <th>النوع</th>
                 <th>الجهة / الشخص</th>
                 <th>إجمالي السلفة</th>
-                <th>المسدد</th>
+                <th>المسدد / المردود</th>
                 <th>المتبقي</th>
-                <th>وسيلة الاستلام</th>
+                <th>الوسيلة</th>
                 <th>ملاحظة</th>
                 <th>الحالة</th>
                 <th>إجراءات</th>
@@ -7601,16 +7611,33 @@
     if (!Array.isArray(db.loans)) db.loans = [];
   }
 
+  function onLoanDirectionChange() {
+    const dir = document.getElementById('loan-direction')?.value || 'borrow';
+    const partyLbl = document.getElementById('loan-party-label');
+    const methodLbl = document.getElementById('loan-method-label');
+    const submitBtn = document.getElementById('loan-submit-btn');
+    if (dir === 'lend') {
+      if (partyLbl) partyLbl.textContent = 'الشخص / الجهة المستلفة من المحل *';
+      if (methodLbl) methodLbl.textContent = 'خروج المبلغ من وسيلة';
+      if (submitBtn) submitBtn.textContent = 'تسليف من المحل (خصم من الرصيد)';
+    } else {
+      if (partyLbl) partyLbl.textContent = 'الجهة / الشخص الذي أخذت منه السلفة *';
+      if (methodLbl) methodLbl.textContent = 'وسيلة استلام السلفة';
+      if (submitBtn) submitBtn.textContent = 'استلام السلفة للخزنة';
+    }
+  }
+
   async function addLoan() {
     if (!(await ensureLocalBackupReadyForAction())) return;
     ensureLoansArray();
+    const dir = document.getElementById('loan-direction')?.value || 'borrow';
     const party = (document.getElementById('loan-party')?.value || '').trim();
     const amt = parseFloat(document.getElementById('loan-amount')?.value);
     const method = document.getElementById('loan-method')?.value || 'cash';
     const note = (document.getElementById('loan-note')?.value || '').trim();
 
     if (!party) {
-      alert('يرجى إدخال اسم الشخص أو الجهة التي أخذت منها السلفة.');
+      alert(dir === 'lend' ? 'يرجى إدخال اسم الشخص أو الجهة المستلفة من المحل.' : 'يرجى إدخال اسم الشخص أو الجهة التي أخذت منها السلفة.');
       return;
     }
     if (isNaN(amt) || amt <= 0) {
@@ -7618,9 +7645,16 @@
       return;
     }
 
+    const availWallet = Number(db.wallets[method]) || 0;
+    if (dir === 'lend' && amt > availWallet + 0.01) {
+      alert(`لا يمكن إخراج سلفة بمبلغ ${fmt(amt)} ج لأن الرصيد المتاح في (${methodLabel(method)}) هو ${fmt(availWallet)} ج فقط.`);
+      return;
+    }
+
     const loanId = 'LN-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5);
     db.loans.unshift({
       id: loanId,
+      direction: dir,
       date: todayStr(),
       timestamp: nowStr(),
       party,
@@ -7630,14 +7664,27 @@
       note
     });
 
-    db.wallets[method] = (Number(db.wallets[method]) || 0) + amt;
-    db.treasuryLogs.unshift({
-      date: nowStr(),
-      desc: `استلام سلفة من (${party})${note ? ' — ' + note : ''}`,
-      method,
-      inAmt: amt,
-      outAmt: 0
-    });
+    if (dir === 'lend') {
+      db.wallets[method] = availWallet - amt;
+      db.treasuryLogs.unshift({
+        date: nowStr(),
+        desc: `تسليف من المحل لـ (${party})${note ? ' — ' + note : ''}`,
+        method,
+        inAmt: 0,
+        outAmt: amt
+      });
+      alert(`تم إخراج سلفة بمبلغ ${fmt(amt)} ج لـ (${party}) وخصمها من ${methodLabel(method)}.`);
+    } else {
+      db.wallets[method] = availWallet + amt;
+      db.treasuryLogs.unshift({
+        date: nowStr(),
+        desc: `استلام سلفة من (${party})${note ? ' — ' + note : ''}`,
+        method,
+        inAmt: amt,
+        outAmt: 0
+      });
+      alert(`تم تسجيل سلفة بمبلغ ${fmt(amt)} ج وإضافتها إلى رصيد ${methodLabel(method)}.`);
+    }
 
     document.getElementById('loan-party').value = '';
     document.getElementById('loan-amount').value = '';
@@ -7645,13 +7692,13 @@
 
     saveDB();
     refreshAll();
-    alert(`تم تسجيل سلفة بمبلغ ${fmt(amt)} ج وإضافتها إلى رصيد ${methodLabel(method)}.`);
   }
 
   function repayLoanModal(loanId) {
     ensureLoansArray();
     const ln = db.loans.find(x => x.id === loanId);
     if (!ln) return;
+    const isLend = ln.direction === 'lend';
     const rem = Math.max(0, (Number(ln.amount) || 0) - (Number(ln.paid) || 0));
     if (rem <= 0.001) {
       alert('هذه السلفة مسددة بالكامل.');
@@ -7660,15 +7707,15 @@
 
     const html = `
       <div class="alert alert-info" style="margin-bottom:12px; font-size:12.5px;">
-        <strong>الجهة:</strong> ${ln.party} &nbsp;|&nbsp; <strong>المتبقي على السلفة:</strong> <strong style="color:var(--danger);">${fmt(rem)} ج</strong>
+        <strong>النوع:</strong> ${isLend ? 'سلفة طالعة من المحل (لك)' : 'سلفة مستلمة للخزنة (عليك)'} &nbsp;|&nbsp; <strong>الجهة:</strong> ${ln.party} &nbsp;|&nbsp; <strong>المتبقي:</strong> <strong style="color:var(--danger);">${fmt(rem)} ج</strong>
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label>مبلغ السداد الآن (جنيه) *</label>
+          <label>${isLend ? 'مبلغ الاسترداد / التحصيل الآن (جنيه) *' : 'مبلغ السداد الآن (جنيه) *'}</label>
           <input type="number" id="repay-loan-amount" value="${rem.toFixed(2)}" min="0.01" max="${rem.toFixed(2)}" step="any" />
         </div>
         <div class="form-group">
-          <label>خصم من وسيلة</label>
+          <label>${isLend ? 'إضافة إلى وسيلة' : 'خصم من وسيلة'}</label>
           <select id="repay-loan-method">
             <option value="cash" ${ln.method === 'cash' ? 'selected' : ''}>كاش (متاح: ${fmt(db.wallets.cash)} ج)</option>
             <option value="vfcash" ${ln.method === 'vfcash' ? 'selected' : ''}>Vodafone Cash (متاح: ${fmt(db.wallets.vfcash)} ج)</option>
@@ -7677,10 +7724,10 @@
         </div>
       </div>
       <button type="button" class="btn btn-primary" style="width:100%; justify-content:center; padding:10px;" onclick="confirmRepayLoan('${ln.id}')">
-        تأكيد سداد السلفة وخصمها من الرصيد
+        ${isLend ? 'تأكيد استرداد السلفة وإضافتها للرصيد' : 'تأكيد سداد السلفة وخصمها من الرصيد'}
       </button>
     `;
-    openModal('سداد سلفة — ' + ln.party, html);
+    openModal((isLend ? 'تحصيل / استرداد سلفة — ' : 'سداد سلفة — ') + ln.party, html);
   }
 
   async function confirmRepayLoan(loanId) {
@@ -7688,39 +7735,54 @@
     ensureLoansArray();
     const ln = db.loans.find(x => x.id === loanId);
     if (!ln) return;
+    const isLend = ln.direction === 'lend';
     const rem = Math.max(0, (Number(ln.amount) || 0) - (Number(ln.paid) || 0));
     const payAmt = parseFloat(document.getElementById('repay-loan-amount')?.value);
     const method = document.getElementById('repay-loan-method')?.value || 'cash';
 
     if (isNaN(payAmt) || payAmt <= 0) {
-      alert('يرجى إدخال مبلغ سداد صحيح أكبر من صفر.');
+      alert('يرجى إدخال مبلغ صحيح أكبر من صفر.');
       return;
     }
     if (payAmt > rem + 0.01) {
-      alert(`مبلغ السداد (${fmt(payAmt)} ج) أكبر من المتبقي على السلفة (${fmt(rem)} ج).`);
+      alert(`المبلغ (${fmt(payAmt)} ج) أكبر من المتبقي على السلفة (${fmt(rem)} ج).`);
       return;
     }
 
     const availWallet = Number(db.wallets[method]) || 0;
-    if (payAmt > availWallet + 0.01) {
+    if (!isLend && payAmt > availWallet + 0.01) {
       alert(`الرصيد المتاح في (${methodLabel(method)}) هو ${fmt(availWallet)} ج فقط، وهو أقل من مبلغ السداد.`);
       return;
     }
 
     ln.paid = (Number(ln.paid) || 0) + payAmt;
-    db.wallets[method] = availWallet - payAmt;
-    db.treasuryLogs.unshift({
-      date: nowStr(),
-      desc: `سداد سلفة لـ (${ln.party})`,
-      method,
-      inAmt: 0,
-      outAmt: payAmt
-    });
-
-    saveDB();
-    closeModal();
-    refreshAll();
-    alert(`تم سداد مبلغ ${fmt(payAmt)} ج وخصمه من ${methodLabel(method)}.`);
+    if (isLend) {
+      db.wallets[method] = availWallet + payAmt;
+      db.treasuryLogs.unshift({
+        date: nowStr(),
+        desc: `استرداد سلفة من (${ln.party})`,
+        method,
+        inAmt: payAmt,
+        outAmt: 0
+      });
+      saveDB();
+      closeModal();
+      refreshAll();
+      alert(`تم استرداد مبلغ ${fmt(payAmt)} ج وإضافته إلى ${methodLabel(method)}.`);
+    } else {
+      db.wallets[method] = availWallet - payAmt;
+      db.treasuryLogs.unshift({
+        date: nowStr(),
+        desc: `سداد سلفة لـ (${ln.party})`,
+        method,
+        inAmt: 0,
+        outAmt: payAmt
+      });
+      saveDB();
+      closeModal();
+      refreshAll();
+      alert(`تم سداد مبلغ ${fmt(payAmt)} ج وخصمه من ${methodLabel(method)}.`);
+    }
   }
 
   function deleteLoanEntry(loanId) {
@@ -7728,23 +7790,36 @@
     const idx = db.loans.findIndex(x => x.id === loanId);
     if (idx === -1) return;
     const ln = db.loans[idx];
+    const isLend = ln.direction === 'lend';
     const amt = Number(ln.amount) || 0;
     const paid = Number(ln.paid) || 0;
     const method = ln.method || 'cash';
 
-    if (!confirm(`حذف سجل السلفة الخاص بـ (${ln.party})؟ سيتم عكس أثر السلفة والمدفوعات المسددة منها على الخزنة.`)) {
+    if (!confirm(`حذف سجل السلفة الخاص بـ (${ln.party})؟ سيتم عكس أثر السلفة والمدفوعات على الخزنة.`)) {
       return;
     }
 
-    // Reverse net wallet impact: +amt when borrowed, -paid when repaid => net reverse is -amt + paid
-    db.wallets[method] = (Number(db.wallets[method]) || 0) - amt + paid;
-    db.treasuryLogs.unshift({
-      date: nowStr(),
-      desc: `حذف سجل سلفة (${ln.party})`,
-      method,
-      inAmt: paid > 0 ? paid : 0,
-      outAmt: amt > 0 ? amt : 0
-    });
+    if (isLend) {
+      // Original: -amt on lend, +paid on return => reverse is +amt - paid
+      db.wallets[method] = (Number(db.wallets[method]) || 0) + amt - paid;
+      db.treasuryLogs.unshift({
+        date: nowStr(),
+        desc: `حذف سجل تسليف (${ln.party})`,
+        method,
+        inAmt: amt > 0 ? amt : 0,
+        outAmt: paid > 0 ? paid : 0
+      });
+    } else {
+      // Original: +amt on borrow, -paid on repay => reverse is -amt + paid
+      db.wallets[method] = (Number(db.wallets[method]) || 0) - amt + paid;
+      db.treasuryLogs.unshift({
+        date: nowStr(),
+        desc: `حذف سجل سلفة (${ln.party})`,
+        method,
+        inAmt: paid > 0 ? paid : 0,
+        outAmt: amt > 0 ? amt : 0
+      });
+    }
 
     db.loans.splice(idx, 1);
     saveDB();
@@ -7756,23 +7831,29 @@
     const kpiBox = document.getElementById('loans-kpis');
     const tbody = document.getElementById('loans-body');
 
-    let totalBorrowed = 0;
-    let totalPaid = 0;
-    let totalRem = 0;
+    let totalBorrowedRem = 0;
+    let totalLentRem = 0;
+    let totalLentGiven = 0;
+    let totalBorrowedTaken = 0;
+
     db.loans.forEach(ln => {
       const a = Number(ln.amount) || 0;
       const p = Number(ln.paid) || 0;
       const r = Math.max(0, a - p);
-      totalBorrowed += a;
-      totalPaid += p;
-      totalRem += r;
+      if (ln.direction === 'lend') {
+        totalLentGiven += a;
+        totalLentRem += r;
+      } else {
+        totalBorrowedTaken += a;
+        totalBorrowedRem += r;
+      }
     });
 
     if (kpiBox) {
       kpiBox.innerHTML = `
-        <div class="card" style="border-top:3px solid var(--primary);"><div class="kpi-title">إجمالي السلف المستلمة</div><div class="kpi-val" style="color:var(--primary);">${fmtSecret(totalBorrowed)}</div></div>
-        <div class="card" style="border-top:3px solid var(--success);"><div class="kpi-title">إجمالي المسدد من السلف</div><div class="kpi-val" style="color:var(--success);">${fmtSecret(totalPaid)}</div></div>
-        <div class="card" style="border-top:3px solid var(--danger);"><div class="kpi-title">المتبقي عليك من السلف</div><div class="kpi-val" style="color:var(--danger);">${fmtSecret(totalRem)}</div></div>
+        <div class="card" style="border-top:3px solid var(--warning);"><div class="kpi-title">سلف طالعة من المحل (لك)</div><div class="kpi-val" style="color:var(--warning);">${fmtSecret(totalLentRem)}</div><div class="kpi-sub">إجمالي المسلّف: ${fmtSecret(totalLentGiven)}</div></div>
+        <div class="card" style="border-top:3px solid var(--danger);"><div class="kpi-title">سلف مستلمة للخزنة (عليك)</div><div class="kpi-val" style="color:var(--danger);">${fmtSecret(totalBorrowedRem)}</div><div class="kpi-sub">إجمالي المستلم: ${fmtSecret(totalBorrowedTaken)}</div></div>
+        <div class="card" style="border-top:3px solid var(--primary);"><div class="kpi-title">صافي السلف (لك ناقص عليك)</div><div class="kpi-val" style="color:var(--primary);">${fmtSecret(totalLentRem - totalBorrowedRem)}</div></div>
         <div class="card"><div class="kpi-title">عدد السلف المسجلة</div><div class="kpi-val">${db.loans.length}</div></div>
       `;
     }
@@ -7780,18 +7861,23 @@
     if (!tbody) return;
     tbody.innerHTML = '';
     if (!db.loans.length) {
-      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--muted);">لا توجد سلف مسجلة بعد.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--muted);">لا توجد سلف مسجلة بعد.</td></tr>`;
       return;
     }
 
     db.loans.forEach(ln => {
+      const isLend = ln.direction === 'lend';
       const a = Number(ln.amount) || 0;
       const p = Number(ln.paid) || 0;
       const r = Math.max(0, a - p);
       const isSettled = r <= 0.001;
+      const typeBadge = isLend
+        ? '<span class="badge-low">طالع من المحل (لك)</span>'
+        : '<span class="badge-ok">مستلم للخزنة (عليك)</span>';
       tbody.innerHTML += `
         <tr>
           <td>${ln.date}</td>
+          <td>${typeBadge}</td>
           <td><strong>${ln.party}</strong></td>
           <td>${fmtSecret(a)}</td>
           <td style="color:var(--success);font-weight:700;">${fmtSecret(p)}</td>
@@ -7800,7 +7886,7 @@
           <td>${ln.note || '-'}</td>
           <td>${isSettled ? '<span class="badge-ok">مسددة</span>' : '<span class="badge-low">قائمة</span>'}</td>
           <td style="white-space:nowrap;">
-            ${!isSettled ? `<button class="btn btn-primary btn-sm" onclick="repayLoanModal('${ln.id}')">سداد</button>` : ''}
+            ${!isSettled ? `<button class="btn btn-primary btn-sm" onclick="repayLoanModal('${ln.id}')">${isLend ? 'تحصيل / رد' : 'سداد'}</button>` : ''}
             <button class="btn btn-danger btn-sm" onclick="deleteLoanEntry('${ln.id}')">حذف</button>
           </td>
         </tr>
@@ -7967,7 +8053,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v65.html';
+    return 'maarad-el-batal-v66.html';
   }
 
   function downloadWin7Shortcut() {
