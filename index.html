@@ -894,6 +894,25 @@
         </div>
       </div>
 
+      <div class="card" style="margin-bottom:20px;">
+        <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span> سجل إغلاق اليومية</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>اليوم</th>
+                <th>وقت التسجيل</th>
+                <th>المتوقع بالنظام</th>
+                <th>الفعلي بالدرج</th>
+                <th>الفرق (عجز / زيادة)</th>
+                <th>الرصيد السابق</th>
+              </tr>
+            </thead>
+            <tbody id="day-close-history-body"></tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="card">
         <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span> سجل حركات الخزنة والمحافظ</h3>
         <div class="table-wrap">
@@ -5373,6 +5392,29 @@
       }
     }
 
+    const dcBody = document.getElementById('day-close-history-body');
+    if (dcBody) {
+      if (!db.dayCloseLogs.length) {
+        dcBody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);">لا توجد سجلات إغلاق يومية مسجلة بعد.</td></tr>`;
+      } else {
+        dcBody.innerHTML = db.dayCloseLogs.map(c => {
+          const dVal = Number(c.diff) || 0;
+          const dColor = dVal === 0 ? 'inherit' : (dVal > 0 ? 'var(--success)' : 'var(--danger)');
+          const dText = (dVal > 0 ? '+' : '') + fmt(dVal) + ' ج';
+          return `
+            <tr>
+              <td><strong>${c.date || '-'}</strong></td>
+              <td><small>${c.timestamp || '-'}</small></td>
+              <td>${fmtSecret(c.expected)}</td>
+              <td><strong>${fmtSecret(c.actual)}</strong></td>
+              <td style="font-weight:700; color:${dColor};">${areBalancesHidden() ? '••••••' : dText}</td>
+              <td>${fmtSecret(c.prevCash)}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
     const tbody = document.getElementById('treasury-log-body');
     tbody.innerHTML = '';
     db.treasuryLogs.slice(0, 50).forEach(l => {
@@ -8053,7 +8095,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v66.html';
+    return 'maarad-el-batal-v67.html';
   }
 
   function downloadWin7Shortcut() {
