@@ -494,6 +494,10 @@
         </button>
         <span id="cloud-sync-pill" style="padding:4px 10px; border-radius:20px; font-size:12px; font-weight:700; background:#e2e8f0; color:#334155;">☁️ السحابة: غير مفعّلة</span>
         <button class="btn btn-outline btn-sm" onclick="syncCloudNow(true)" title="مزامنة الآن مع Firebase"><span class="ico"><svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></span> مزامنة</button>
+        <button class="btn btn-outline btn-sm" id="session-undo-btn" onclick="undoLastSessionAction()" disabled style="opacity:0.5; cursor:not-allowed;" title="تراجع عن آخر حركة في الجلسة (حتى 25 حركة)">
+          <span class="ico"><svg viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></span>
+          <span id="session-undo-btn-text">تراجع (0/25)</span>
+        </button>
         <span class="offline-pill">● يعمل أوفلاين (حفظ محلي فوري)</span>
         <button class="btn btn-success btn-sm" id="topbar-pwa-install-btn" style="display:none;" onclick="triggerPWAInstall()">📲 تثبيت التطبيق</button>
         <button class="btn btn-outline btn-sm" onclick="exportBackup()"><span class="ico"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span> نسخة احتياطية</button>
@@ -895,31 +899,61 @@
       </div>
 
       <div class="card" style="margin-bottom:20px;">
-        <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span> سجل إغلاق اليومية</h3>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>اليوم</th>
-                <th>وقت التسجيل</th>
-                <th>المتوقع بالنظام</th>
-                <th>الفعلي بالدرج</th>
-                <th>الفرق (عجز / زيادة)</th>
-                <th>الرصيد السابق</th>
-              </tr>
-            </thead>
-            <tbody id="day-close-history-body"></tbody>
-          </table>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div>
+            <h3 style="margin:0;"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span> سجل إغلاق اليومية (مغلق افتراضياً — 10 معاملات / صفحة)</h3>
+            <span id="day-close-count-badge" style="font-size:12px; color:var(--muted);"></span>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="printDayCloseLog()"><span class="ico"><svg viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></span> طباعة السجل</button>
+            <button type="button" class="btn btn-primary btn-sm" id="day-close-toggle-btn" onclick="toggleDayCloseLog()">عرض السجل</button>
+          </div>
+        </div>
+        <div id="day-close-collapsed-hint" class="alert alert-info" style="margin-top:10px; margin-bottom:0;">
+          سجل إغلاق اليومية مغلق افتراضياً لتخفيف الصفحة. اضغط <strong>عرض السجل</strong> لاستعراضه في صفحات من 10 معاملات أو <strong>طباعة السجل</strong>.
+        </div>
+        <div id="day-close-table-wrap" style="display:none; margin-top:10px;">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>اليوم</th>
+                  <th>وقت التسجيل</th>
+                  <th>المتوقع بالنظام</th>
+                  <th>الفعلي بالدرج</th>
+                  <th>الفرق (عجز / زيادة)</th>
+                  <th>الرصيد السابق</th>
+                </tr>
+              </thead>
+              <tbody id="day-close-history-body"></tbody>
+            </table>
+          </div>
+          <div id="day-close-pagination-bar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:10px; padding-top:8px; border-top:1px solid var(--border);"></div>
         </div>
       </div>
 
       <div class="card">
-        <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span> سجل حركات الخزنة والمحافظ</h3>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>التاريخ</th><th>البيان</th><th>الوسيلة</th><th>وارد (+)</th><th>منصرف (-)</th></tr></thead>
-            <tbody id="treasury-log-body"></tbody>
-          </table>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div>
+            <h3 style="margin:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span> سجل حركات الخزنة والمحافظ (مغلق افتراضياً — 10 معاملات / صفحة)</h3>
+            <span id="treasury-log-count-badge" style="font-size:12px; color:var(--muted);"></span>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="printTreasuryLog()"><span class="ico"><svg viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></span> طباعة السجل</button>
+            <button type="button" class="btn btn-primary btn-sm" id="treasury-log-toggle-btn" onclick="toggleTreasuryLog()">عرض السجل</button>
+          </div>
+        </div>
+        <div id="treasury-log-collapsed-hint" class="alert alert-info" style="margin-top:10px; margin-bottom:0;">
+          سجل حركات الخزنة والمحافظ مغلق افتراضياً لتخفيف الصفحة. اضغط <strong>عرض السجل</strong> لاستعراضه في صفحات من 10 معاملات أو <strong>طباعة السجل</strong>.
+        </div>
+        <div id="treasury-log-table-wrap" style="display:none; margin-top:10px;">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>التاريخ</th><th>البيان</th><th>الوسيلة</th><th>وارد (+)</th><th>منصرف (-)</th></tr></thead>
+              <tbody id="treasury-log-body"></tbody>
+            </table>
+          </div>
+          <div id="treasury-log-pagination-bar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:10px; padding-top:8px; border-top:1px solid var(--border);"></div>
         </div>
       </div>
     </section>
@@ -1736,6 +1770,7 @@
         if (db.setupLock.locked) db.setupLock.unlockedSession = preserveSession.setupUnlocked;
         localStorage.setItem(DB_KEY, JSON.stringify(db));
         refreshAll();
+  updateSessionUndoUI();
         isApplyingRemoteState = false;
         if (showNotify) alert("تم سحب البيانات من السحابة بنجاح.");
       } else if (localTs > remoteTs && !isMaster) {
@@ -2072,7 +2107,86 @@
     updateLocalAutoBackupUI();
   }
 
-  function saveDB() {
+  // =========================================================================
+  // SESSION UNDO STACK (Up to 25 actions in current session)
+  // =========================================================================
+  const MAX_SESSION_UNDO = 25;
+  let sessionUndoStack = [];
+  let isRestoringSessionUndo = false;
+
+  function captureSessionSnapshot() {
+    try {
+      return JSON.stringify(db);
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function recordSessionUndoSnapshot(prevSerialized) {
+    if (isRestoringSessionUndo || isApplyingRemoteState) return;
+    if (!prevSerialized) return;
+    const curSerialized = captureSessionSnapshot();
+    if (curSerialized === prevSerialized) return;
+    sessionUndoStack.push(prevSerialized);
+    if (sessionUndoStack.length > MAX_SESSION_UNDO) {
+      sessionUndoStack = sessionUndoStack.slice(sessionUndoStack.length - MAX_SESSION_UNDO);
+    }
+    updateSessionUndoUI();
+  }
+
+  function updateSessionUndoUI() {
+    const btn = document.getElementById('session-undo-btn');
+    const txt = document.getElementById('session-undo-btn-text');
+    const count = sessionUndoStack.length;
+    if (txt) {
+      txt.textContent = `تراجع (${count}/${MAX_SESSION_UNDO})`;
+    }
+    if (btn) {
+      const enabled = count > 0;
+      btn.disabled = !enabled;
+      btn.style.opacity = enabled ? '1' : '0.5';
+      btn.style.cursor = enabled ? 'pointer' : 'not-allowed';
+      btn.title = enabled
+        ? `تراجع عن آخر حركة في الجلسة (متاح ${count} من ${MAX_SESSION_UNDO})`
+        : 'لا توجد حركات للتراجع عنها في الجلسة الحالية';
+    }
+  }
+
+  async function undoLastSessionAction() {
+    if (!sessionUndoStack.length) return;
+    if (!(await ensureLocalBackupReadyForAction())) return;
+
+    const prevSnapshot = sessionUndoStack.pop();
+    updateSessionUndoUI();
+
+    try {
+      isRestoringSessionUndo = true;
+      const parsed = JSON.parse(prevSnapshot);
+      const preserveSession = {
+        setupUnlocked: !!(db.setupLock && db.setupLock.unlockedSession),
+        privRevealed: !!(db.balancePrivacy && db.balancePrivacy.revealedSession)
+      };
+      db = parsed;
+      if (db.balancePrivacy && db.balancePrivacy.pin) {
+        db.balancePrivacy.revealedSession = preserveSession.privRevealed;
+      }
+      if (db.setupLock && db.setupLock.locked) {
+        db.setupLock.unlockedSession = preserveSession.setupUnlocked;
+      }
+      saveDB();
+      refreshAll();
+    } catch (e) {
+      alert('تعذر إتمام التراجع عن الحركة.');
+    } finally {
+      isRestoringSessionUndo = false;
+      updateSessionUndoUI();
+    }
+  }
+
+  function saveDB(prevSnapshotBeforeChange = '') {
+    if (prevSnapshotBeforeChange) {
+      recordSessionUndoSnapshot(prevSnapshotBeforeChange);
+    }
     ensureMetaStamp();
     if (!isApplyingRemoteState) {
       db._meta.updatedAt = Date.now();
@@ -2701,6 +2815,7 @@
   }
 
   async function addNewItem() {
+    const _snap_addNewItem = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const name = document.getElementById('inv-name').value.trim();
     const brand = document.getElementById('inv-brand').value.trim();
@@ -2770,7 +2885,7 @@
       document.getElementById('inv-unit-mode').value = 'unit';
       onInvUnitModeChange();
     }
-    saveDB();
+    saveDB(_snap_addNewItem);
     refreshAfterInventoryChange();
   }
 
@@ -2829,6 +2944,7 @@
   }
 
   async function addBatchToExistingItem() {
+    const _snap_addBatchToExistingItem = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const itemId = document.getElementById('batch-add-item').value;
     const rawQty = parseFloat(document.getElementById('batch-add-qty').value) || 0;
@@ -2896,7 +3012,7 @@
     document.getElementById('batch-add-cost').value = '';
     document.getElementById('batch-add-sell').value = '';
     if (document.getElementById('batch-add-final-sell')) document.getElementById('batch-add-final-sell').value = '';
-    saveDB();
+    saveDB(_snap_addBatchToExistingItem);
     refreshAfterInventoryChange();
     alert(`تمت إضافة ${qty} قطعة من (${item.name}) للمخزون${sup ? ' وتسجيلها على المورد: ' + sup.name : ''}.`);
   }
@@ -3048,6 +3164,7 @@
   }
 
   function editItemNameInSetup(itemId) {
+    const _snap_editItemNameInSetup = captureSessionSnapshot();
     if (!isSetupModeOpen()) {
       alert('تعديل اسم الصنف متاح فقط أثناء فتح وضع التأسيس بالرقم السري.');
       return;
@@ -3069,12 +3186,13 @@
     if (trimmedName === item.name && trimmedBrand === item.brand) return;
     item.name = trimmedName;
     item.brand = trimmedBrand;
-    saveDB();
+    saveDB(_snap_editItemNameInSetup);
     refreshAll();
     alert(`تم تحديث بيانات الصنف (${item.id}) إلى: ${item.name} (${item.brand}).`);
   }
 
   function deleteItemInSetup(itemId) {
+    const _snap_deleteItemInSetup = captureSessionSnapshot();
     if (!isSetupModeOpen()) {
       alert('حذف الصنف متاح فقط أثناء فتح وضع التأسيس بالرقم السري.');
       return;
@@ -3131,7 +3249,7 @@
       if (qrSearch) qrSearch.value = '';
     }
 
-    saveDB();
+    saveDB(_snap_deleteItemInSetup);
     refreshAll();
     alert(`تم حذف الصنف (${item.name}) ودفعاته بنجاح.`);
   }
@@ -3170,6 +3288,7 @@
   }
 
   function adjustBatchCostInSetup(batchId) {
+    const _snap_adjustBatchCostInSetup = captureSessionSnapshot();
     if (!isSetupModeOpen()) {
       alert('تعديل سعر التكلفة متاح فقط أثناء فتح وضع التأسيس بالرقم السري.');
       return;
@@ -3250,13 +3369,14 @@
       });
     }
 
-    saveDB();
+    saveDB(_snap_adjustBatchCostInSetup);
     refreshAll();
     viewItemBatches(b.itemId);
     alert(`تم تعديل تكلفة القطعة للدفعة ${b.id} من (${fmt(oldCost)} ج) إلى (${fmt(newCost)} ج) وتحديث الحسابات المرتبطة.`);
   }
 
   function adjustBatchQuantity(batchId) {
+    const _snap_adjustBatchQuantity = captureSessionSnapshot();
     const b = db.batches.find(x => x.id === batchId);
     if (!b) return;
     const item = db.items.find(i => i.id === b.itemId);
@@ -3305,13 +3425,14 @@
       }
     }
 
-    saveDB();
+    saveDB(_snap_adjustBatchQuantity);
     refreshAll();
     viewItemBatches(b.itemId);
     alert(`تم تحديث كمية الدفعة ${b.id} من (${oldOrig}) إلى (${newOrig}) بنجاح.`);
   }
 
   function changeItemSellPrice(itemId) {
+    const _snap_changeItemSellPrice = captureSessionSnapshot();
     const item = db.items.find(i => i.id === itemId);
     if (!item) return;
     const curFinal = getItemFinalPrice(item);
@@ -3349,7 +3470,7 @@
       db.priceLogs.unshift({ date: nowStr(), itemName: `${item.name} (نهائي)`, oldPrice: curFinal, newPrice: newFinal });
     }
     item.finalPrice = newFinal;
-    saveDB();
+    saveDB(_snap_changeItemSellPrice);
     refreshAll();
   }
 
@@ -3750,6 +3871,7 @@
   }
 
   async function submitSale() {
+    const _snap_submitSale = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     if (!saleCart.length) { alert('الفاتورة فارغة!'); return; }
 
@@ -3844,13 +3966,14 @@
     document.getElementById('pay-instapay').value = 0;
     document.getElementById('sale-customer-input').value = '';
 
-    saveDB();
+    saveDB(_snap_submitSale);
     renderSaleCart();
     refreshAll();
     alert(`تم حفظ الفاتورة ${invId} بنجاح!`);
   }
 
   async function voidSaleInvoice(invId) {
+    const _snap_voidSaleInvoice = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const sale = db.sales.find(s => s.id === invId);
     if (!sale || sale.voided) return;
@@ -3877,7 +4000,7 @@
     }
 
     sale.voided = true;
-    saveDB();
+    saveDB(_snap_voidSaleInvoice);
     refreshAll();
   }
 
@@ -4014,6 +4137,7 @@
   }
 
   async function saveEditedSaleInvoice(invId) {
+    const _snap_saveEditedSaleInvoice = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const sale = db.sales.find(s => s.id === invId);
     if (!sale || sale.voided) return;
@@ -4142,7 +4266,7 @@
     sale.editedCount = (Number(sale.editedCount) || 0) + 1;
     sale.lastEditedAt = nowStr();
 
-    saveDB();
+    saveDB(_snap_saveEditedSaleInvoice);
     closeModal();
     refreshAll();
     alert(`تم اعتماد تعديل الفاتورة ${invId} وتحديث المخزون والحسابات.`);
@@ -4354,6 +4478,7 @@
   }
 
   function configureBalancesPin() {
+    const _snap_configureBalancesPin = captureSessionSnapshot();
     if (!isSetupModeOpen()) {
       alert('تعيين أو تغيير باسورد الأرصدة متاح فقط أثناء فتح وضع التأسيس.');
       return;
@@ -4363,7 +4488,7 @@
     if (p1 === null) return;
     if (!p1.trim()) {
       db.balancePrivacy = { pin: '', revealedSession: false };
-      saveDB();
+      saveDB(_snap_configureBalancesPin);
       refreshAll();
       alert('تم إلغاء باسورد إخفاء الأرصدة.');
       return;
@@ -4374,12 +4499,13 @@
       return;
     }
     db.balancePrivacy = { pin: p1.trim(), revealedSession: false };
-    saveDB();
+    saveDB(_snap_configureBalancesPin);
     refreshAll();
     alert('تم حفظ باسورد الأرصدة بنجاح وإخفاء الأرصدة الحساسة.');
   }
 
   function toggleBalancesPrivacy() {
+    const _snap_toggleBalancesPrivacy = captureSessionSnapshot();
     if (!db.balancePrivacy) db.balancePrivacy = { pin: '', revealedSession: false };
     if (!db.balancePrivacy.pin) {
       if (isSetupModeOpen()) {
@@ -4391,7 +4517,7 @@
     }
     if (db.balancePrivacy.revealedSession) {
       db.balancePrivacy.revealedSession = false;
-      saveDB();
+      saveDB(_snap_toggleBalancesPrivacy);
       refreshAll();
       return;
     }
@@ -4402,7 +4528,7 @@
       return;
     }
     db.balancePrivacy.revealedSession = true;
-    saveDB();
+    saveDB(_snap_toggleBalancesPrivacy);
     refreshAll();
   }
 
@@ -4463,6 +4589,7 @@
   }
 
   function toggleSetupLock() {
+    const _snap_toggleSetupLock = captureSessionSnapshot();
     if (!db.setupLock) db.setupLock = { locked: false, pin: '', unlockedSession: true };
 
     // Case 1: First-time setup -> set PIN and lock
@@ -4475,7 +4602,7 @@
         return;
       }
       db.setupLock = { locked: true, pin: pin1.trim(), unlockedSession: false };
-      saveDB();
+      saveDB(_snap_toggleSetupLock);
       refreshAll();
       alert('تم اعتماد نقطة البداية وقفل خانات الرصيد الافتتاحي للموردين والآجل اليدوي للعملاء بنجاح.');
       return;
@@ -4484,7 +4611,7 @@
     // Case 2: Already locked, currently unlocked in this session -> re-lock immediately
     if (db.setupLock.unlockedSession) {
       db.setupLock.unlockedSession = false;
-      saveDB();
+      saveDB(_snap_toggleSetupLock);
       refreshAll();
       alert('تم قفل وضع التأسيس والعودة للتشغيل العادي.');
       return;
@@ -4498,13 +4625,14 @@
       return;
     }
     db.setupLock.unlockedSession = true;
-    saveDB();
+    saveDB(_snap_toggleSetupLock);
     refreshAll();
     alert('تم فتح وضع التأسيس بنجاح. لا تنسَ الضغط على (قفل وضع التأسيس الآن) بعد الانتهاء.');
   }
 
   // CUSTOMERS & SUPPLIERS
   async function addCustomer() {
+    const _snap_addCustomer = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const name = document.getElementById('cust-name').value.trim();
     const phone = document.getElementById('cust-phone').value.trim();
@@ -4524,11 +4652,12 @@
     document.getElementById('cust-name').value = '';
     document.getElementById('cust-phone').value = '';
     if (document.getElementById('cust-opening-debt')) document.getElementById('cust-opening-debt').value = 0;
-    saveDB();
+    saveDB(_snap_addCustomer);
     refreshAll();
   }
 
   function editCustomerManualDebt(custId) {
+    const _snap_editCustomerManualDebt = captureSessionSnapshot();
     if (!isSetupModeOpen()) {
       alert('هذه الخانة مقفولة. افتح وضع التأسيس بالرقم السري أولاً.');
       return;
@@ -4548,7 +4677,7 @@
     const diff = newOpen - currentOpen;
     c.openingDebt = newOpen;
     c.totalBought = Math.max(0, (Number(c.totalBought) || 0) + diff);
-    saveDB();
+    saveDB(_snap_editCustomerManualDebt);
     refreshAll();
   }
 
@@ -4633,6 +4762,7 @@
   }
 
   function confirmPaymentModal() {
+    const _snap_confirmPaymentModal = captureSessionSnapshot();
     if (!pendingPaymentCtx) return;
     if (!Array.isArray(db.paymentLogs)) db.paymentLogs = [];
     const amt = parseFloat(document.getElementById('pay-modal-amount').value);
@@ -4688,7 +4818,7 @@
         db.treasuryLogs.unshift({ date: nowStr(), desc: logDesc, method: mKey, inAmt: cleanAmt, outAmt: 0 });
       }
 
-      saveDB();
+      saveDB(_snap_confirmPaymentModal);
       closePaymentModal();
       refreshAll();
     } else if (pendingPaymentCtx.mode === 'supplier') {
@@ -4719,7 +4849,7 @@
         note: payNote
       });
       db.treasuryLogs.unshift({ date: nowStr(), desc: `سداد للمورد: ${s.name}${payNote ? ' — ' + payNote : ''}`, method: mKey, inAmt: 0, outAmt: amt });
-      saveDB();
+      saveDB(_snap_confirmPaymentModal);
       closePaymentModal();
       refreshAll();
     }
@@ -4782,6 +4912,7 @@
   }
 
   function editCustomer(custId) {
+    const _snap_editCustomer = captureSessionSnapshot();
     if (!isSetupModeOpen()) {
       alert('تعديل بيانات العميل متاح فقط أثناء فتح وضع التأسيس بالرقم السري.');
       return;
@@ -4814,12 +4945,13 @@
       });
     }
 
-    saveDB();
+    saveDB(_snap_editCustomer);
     refreshAll();
     alert(`تم تحديث بيانات العميل إلى: ${newName}`);
   }
 
   function deleteCustomer(custId) {
+    const _snap_deleteCustomer = captureSessionSnapshot();
     if (!isSetupModeOpen()) {
       alert('حذف العميل متاح فقط أثناء فتح وضع التأسيس بالرقم السري.');
       return;
@@ -4838,7 +4970,7 @@
     }
     if (!confirm(`هل أنت متأكد من حذف العميل (${c.name}) نهائياً؟`)) return;
     db.customers = db.customers.filter(x => x.id !== custId);
-    saveDB();
+    saveDB(_snap_deleteCustomer);
     refreshAll();
   }
 
@@ -5026,6 +5158,7 @@
   }
 
   async function addSupplier() {
+    const _snap_addSupplier = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const name = document.getElementById('sup-name').value.trim();
     const phone = document.getElementById('sup-phone').value.trim();
@@ -5044,11 +5177,12 @@
     document.getElementById('sup-name').value = '';
     document.getElementById('sup-phone').value = '';
     if (document.getElementById('sup-opening-debt')) document.getElementById('sup-opening-debt').value = 0;
-    saveDB();
+    saveDB(_snap_addSupplier);
     refreshAll();
   }
 
   function editSupplierOpeningDebt(supId) {
+    const _snap_editSupplierOpeningDebt = captureSessionSnapshot();
     if (!isSetupModeOpen()) {
       alert('هذه الخانة مقفولة. افتح وضع التأسيس بالرقم السري أولاً.');
       return;
@@ -5068,7 +5202,7 @@
     const diff = newOpen - currentOpen;
     s.openingDebt = newOpen;
     s.totalPurchased = Math.max(0, (Number(s.totalPurchased) || 0) + diff);
-    saveDB();
+    saveDB(_snap_editSupplierOpeningDebt);
     refreshAll();
   }
 
@@ -5083,6 +5217,7 @@
   }
 
   async function addSupplierDiscount() {
+    const _snap_addSupplierDiscount = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const supId = document.getElementById('sup-disc-id')?.value || '';
     const amt = parseFloat(document.getElementById('sup-disc-amount')?.value);
@@ -5126,12 +5261,13 @@
 
     document.getElementById('sup-disc-amount').value = '';
     document.getElementById('sup-disc-reason').value = '';
-    saveDB();
+    saveDB(_snap_addSupplierDiscount);
     refreshAll();
     alert(`تم اعتماد خصم بقيمة ${fmt(amt)} ج على المورد (${sup.name}) وتخفيض المستحق له واحتسابه كربح للمحل.`);
   }
 
   function deleteSupplierDiscount(discId) {
+    const _snap_deleteSupplierDiscount = captureSessionSnapshot();
     if (!Array.isArray(db.supplierDiscounts)) return;
     const d = db.supplierDiscounts.find(x => x.id === discId);
     if (!d) return;
@@ -5142,7 +5278,7 @@
       sup.totalPurchased = (Number(sup.totalPurchased) || 0) + (Number(d.amount) || 0);
     }
     db.supplierDiscounts = db.supplierDiscounts.filter(x => x.id !== discId);
-    saveDB();
+    saveDB(_snap_deleteSupplierDiscount);
     refreshAll();
   }
 
@@ -5169,6 +5305,7 @@
   }
 
   function editSupplier(supId) {
+    const _snap_editSupplier = captureSessionSnapshot();
     if (!isSetupModeOpen()) {
       alert('تعديل بيانات المورد متاح فقط أثناء فتح وضع التأسيس بالرقم السري.');
       return;
@@ -5209,12 +5346,13 @@
       });
     }
 
-    saveDB();
+    saveDB(_snap_editSupplier);
     refreshAll();
     alert(`تم تحديث بيانات المورد إلى: ${newName}`);
   }
 
   function deleteSupplier(supId) {
+    const _snap_deleteSupplier = captureSessionSnapshot();
     if (!isSetupModeOpen()) {
       alert('حذف المورد متاح فقط أثناء فتح وضع التأسيس بالرقم السري.');
       return;
@@ -5234,7 +5372,7 @@
     if (!confirm(`هل أنت متأكد من حذف المورد (${s.name}) نهائياً؟`)) return;
     if (activeSupplierId === s.id) activeSupplierId = '';
     db.suppliers = db.suppliers.filter(x => x.id !== supId);
-    saveDB();
+    saveDB(_snap_deleteSupplier);
     refreshAll();
   }
 
@@ -5392,12 +5530,62 @@
       }
     }
 
+    renderDayCloseLogSection();
+    renderTreasuryLogSection();
+  }
+
+  const TREASURY_PAGE_SIZE = 10;
+  let dayCloseLogOpen = false;
+  let currentDayClosePage = 1;
+  let treasuryLogOpen = false;
+  let currentTreasuryLogPage = 1;
+
+  function toggleDayCloseLog() {
+    dayCloseLogOpen = !dayCloseLogOpen;
+    if (dayCloseLogOpen) currentDayClosePage = 1;
+    renderDayCloseLogSection();
+  }
+
+  function goToDayClosePage(pageNum) {
+    currentDayClosePage = Math.max(1, parseInt(pageNum, 10) || 1);
+    renderDayCloseLogSection();
+  }
+
+  function renderDayCloseLogSection() {
+    ensureDayCloseLogs();
+    const list = db.dayCloseLogs || [];
+    const badge = document.getElementById('day-close-count-badge');
+    const toggleBtn = document.getElementById('day-close-toggle-btn');
+    const hint = document.getElementById('day-close-collapsed-hint');
+    const wrap = document.getElementById('day-close-table-wrap');
     const dcBody = document.getElementById('day-close-history-body');
+    const pagBar = document.getElementById('day-close-pagination-bar');
+
+    if (badge) badge.textContent = `إجمالي السجلات: ${list.length}`;
+    if (toggleBtn) toggleBtn.textContent = dayCloseLogOpen ? 'إخفاء السجل' : 'عرض السجل';
+
+    if (!dayCloseLogOpen) {
+      if (hint) hint.style.display = 'block';
+      if (wrap) wrap.style.display = 'none';
+      return;
+    }
+
+    if (hint) hint.style.display = 'none';
+    if (wrap) wrap.style.display = 'block';
+
+    const total = list.length;
+    const totalPages = Math.max(1, Math.ceil(total / TREASURY_PAGE_SIZE));
+    if (currentDayClosePage > totalPages) currentDayClosePage = totalPages;
+    if (currentDayClosePage < 1) currentDayClosePage = 1;
+
+    const start = (currentDayClosePage - 1) * TREASURY_PAGE_SIZE;
+    const pageRows = list.slice(start, start + TREASURY_PAGE_SIZE);
+
     if (dcBody) {
-      if (!db.dayCloseLogs.length) {
+      if (!pageRows.length) {
         dcBody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);">لا توجد سجلات إغلاق يومية مسجلة بعد.</td></tr>`;
       } else {
-        dcBody.innerHTML = db.dayCloseLogs.map(c => {
+        dcBody.innerHTML = pageRows.map(c => {
           const dVal = Number(c.diff) || 0;
           const dColor = dVal === 0 ? 'inherit' : (dVal > 0 ? 'var(--success)' : 'var(--danger)');
           const dText = (dVal > 0 ? '+' : '') + fmt(dVal) + ' ج';
@@ -5415,11 +5603,114 @@
       }
     }
 
+    if (pagBar) {
+      pagBar.innerHTML = buildPaginationBarHTML(currentDayClosePage, total, total, totalPages, TREASURY_PAGE_SIZE, 'goToDayClosePage', 'سجل إغلاق');
+    }
+  }
+
+  function printDayCloseLog() {
+    ensureDayCloseLogs();
+    const list = db.dayCloseLogs || [];
+    const rowsHtml = list.length
+      ? list.map(c => {
+          const dVal = Number(c.diff) || 0;
+          const dText = (dVal > 0 ? '+' : '') + fmt(dVal) + ' ج';
+          return `<tr>
+            <td><strong>${c.date || '-'}</strong></td>
+            <td>${c.timestamp || '-'}</td>
+            <td>${fmtSecret(c.expected)}</td>
+            <td><strong>${fmtSecret(c.actual)}</strong></td>
+            <td>${areBalancesHidden() ? '••••••' : dText}</td>
+            <td>${fmtSecret(c.prevCash)}</td>
+          </tr>`;
+        }).join('')
+      : `<tr><td colspan="6" style="text-align:center;">لا توجد سجلات إغلاق يومية مسجلة بعد.</td></tr>`;
+
+    const tableHtml = `<table><thead><tr><th>اليوم</th><th>وقت التسجيل</th><th>المتوقع بالنظام</th><th>الفعلي بالدرج</th><th>الفرق (عجز / زيادة)</th><th>الرصيد السابق</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
+    const meta = `<strong>إجمالي سجلات الإغلاق:</strong> ${list.length}`;
+    const footer = `<strong>سجل إغلاق اليومية — معرض البطل</strong>`;
+    const printable = wrapA4Document('سجل إغلاق اليومية', meta, tableHtml, footer);
+    openModal('سجل إغلاق اليومية', `<p>${meta}</p>${tableHtml}`, printable);
+  }
+
+  function toggleTreasuryLog() {
+    treasuryLogOpen = !treasuryLogOpen;
+    if (treasuryLogOpen) currentTreasuryLogPage = 1;
+    renderTreasuryLogSection();
+  }
+
+  function goToTreasuryLogPage(pageNum) {
+    currentTreasuryLogPage = Math.max(1, parseInt(pageNum, 10) || 1);
+    renderTreasuryLogSection();
+  }
+
+  function renderTreasuryLogSection() {
+    const list = db.treasuryLogs || [];
+    const badge = document.getElementById('treasury-log-count-badge');
+    const toggleBtn = document.getElementById('treasury-log-toggle-btn');
+    const hint = document.getElementById('treasury-log-collapsed-hint');
+    const wrap = document.getElementById('treasury-log-table-wrap');
     const tbody = document.getElementById('treasury-log-body');
-    tbody.innerHTML = '';
-    db.treasuryLogs.slice(0, 50).forEach(l => {
-      tbody.innerHTML += `<tr><td>${l.date}</td><td>${l.desc}</td><td>${methodLabel(l.method)}</td><td style="color:var(--success);">${l.inAmt > 0 ? fmt(l.inAmt) : '-'}</td><td style="color:var(--danger);">${l.outAmt > 0 ? fmt(l.outAmt) : '-'}</td></tr>`;
-    });
+    const pagBar = document.getElementById('treasury-log-pagination-bar');
+
+    if (badge) badge.textContent = `إجمالي الحركات: ${list.length}`;
+    if (toggleBtn) toggleBtn.textContent = treasuryLogOpen ? 'إخفاء السجل' : 'عرض السجل';
+
+    if (!treasuryLogOpen) {
+      if (hint) hint.style.display = 'block';
+      if (wrap) wrap.style.display = 'none';
+      return;
+    }
+
+    if (hint) hint.style.display = 'none';
+    if (wrap) wrap.style.display = 'block';
+
+    const total = list.length;
+    const totalPages = Math.max(1, Math.ceil(total / TREASURY_PAGE_SIZE));
+    if (currentTreasuryLogPage > totalPages) currentTreasuryLogPage = totalPages;
+    if (currentTreasuryLogPage < 1) currentTreasuryLogPage = 1;
+
+    const start = (currentTreasuryLogPage - 1) * TREASURY_PAGE_SIZE;
+    const pageRows = list.slice(start, start + TREASURY_PAGE_SIZE);
+
+    if (tbody) {
+      if (!pageRows.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);">لا توجد حركات مسجلة في الخزنة بعد.</td></tr>`;
+      } else {
+        tbody.innerHTML = pageRows.map(l => `
+          <tr>
+            <td>${l.date}</td>
+            <td>${l.desc}</td>
+            <td>${methodLabel(l.method)}</td>
+            <td style="color:var(--success);">${l.inAmt > 0 ? fmtSecret(l.inAmt) : '-'}</td>
+            <td style="color:var(--danger);">${l.outAmt > 0 ? fmtSecret(l.outAmt) : '-'}</td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    if (pagBar) {
+      pagBar.innerHTML = buildPaginationBarHTML(currentTreasuryLogPage, total, total, totalPages, TREASURY_PAGE_SIZE, 'goToTreasuryLogPage', 'حركة');
+    }
+  }
+
+  function printTreasuryLog() {
+    const list = db.treasuryLogs || [];
+    const rowsHtml = list.length
+      ? list.map(l => `<tr>
+          <td>${l.date}</td>
+          <td>${l.desc}</td>
+          <td>${methodLabel(l.method)}</td>
+          <td>${l.inAmt > 0 ? fmtSecret(l.inAmt) : '-'}</td>
+          <td>${l.outAmt > 0 ? fmtSecret(l.outAmt) : '-'}</td>
+        </tr>`).join('')
+      : `<tr><td colspan="5" style="text-align:center;">لا توجد حركات مسجلة في الخزنة بعد.</td></tr>`;
+
+    const tableHtml = `<table><thead><tr><th>التاريخ</th><th>البيان</th><th>الوسيلة</th><th>وارد (+)</th><th>منصرف (-)</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
+    const meta = `<strong>إجمالي حركات الخزنة والمحافظ:</strong> ${list.length}`;
+    const footer = `<strong>سجل حركات الخزنة والمحافظ — معرض البطل</strong>`;
+    const printable = wrapA4Document('سجل حركات الخزنة والمحافظ', meta, tableHtml, footer);
+    openModal('سجل حركات الخزنة والمحافظ', `<p>${meta}</p>${tableHtml}`, printable);
   }
 
   function calcDrawerDiff() {
@@ -5444,6 +5735,7 @@
   }
 
   async function recordDayClose() {
+    const _snap_recordDayClose = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     ensureDayCloseLogs();
     const today = todayStr();
@@ -5478,12 +5770,13 @@
       prevCash,
       logDesc
     });
-    saveDB();
+    saveDB(_snap_recordDayClose);
     renderTreasury();
     alert('تم تسجيل إغلاق اليومية وتسوية رصيد الدرج.');
   }
 
   function undoDayClose(closeId) {
+    const _snap_undoDayClose = captureSessionSnapshot();
     ensureDayCloseLogs();
     const idx = db.dayCloseLogs.findIndex(c => c.id === closeId);
     if (idx === -1) return;
@@ -5504,12 +5797,13 @@
     }
     db.dayCloseLogs.splice(idx, 1);
 
-    saveDB();
+    saveDB(_snap_undoDayClose);
     renderTreasury();
     alert('تم التراجع عن إغلاق اليومية وإعادة رصيد الكاش السابق.');
   }
 
   async function addTreasuryMove() {
+    const _snap_addTreasuryMove = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const type = document.getElementById('tr-type').value;
     const method = document.getElementById('tr-method').value;
@@ -5526,7 +5820,7 @@
     }
     document.getElementById('tr-amount').value = '';
     document.getElementById('tr-note').value = '';
-    saveDB();
+    saveDB(_snap_addTreasuryMove);
     renderTreasury();
   }
 
@@ -5543,6 +5837,7 @@
   }
 
   async function addExpense() {
+    const _snap_addExpense = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const cat = document.getElementById('exp-cat').value;
     const amt = parseFloat(document.getElementById('exp-amount').value);
@@ -5556,7 +5851,7 @@
     db.treasuryLogs.unshift({ date: nowStr(), desc: `مصروف (${cat}): ${note}`, method, inAmt: 0, outAmt: amt });
     document.getElementById('exp-amount').value = '';
     document.getElementById('exp-note').value = '';
-    saveDB();
+    saveDB(_snap_addExpense);
     refreshAll();
   }
 
@@ -5608,6 +5903,7 @@
   }
 
   async function saveEditedExpense(expId) {
+    const _snap_saveEditedExpense = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const exp = db.expenses.find(x => x.id === expId);
     if (!exp) return;
@@ -5646,12 +5942,13 @@
     exp.method = newMethod;
     exp.note = newNote;
 
-    saveDB();
+    saveDB(_snap_saveEditedExpense);
     closeModal();
     refreshAll();
   }
 
   async function deleteExpense(expId) {
+    const _snap_deleteExpense = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     ensureExpenseIds();
     const idx = db.expenses.findIndex(x => x.id === expId);
@@ -5674,7 +5971,7 @@
     });
 
     db.expenses.splice(idx, 1);
-    saveDB();
+    saveDB(_snap_deleteExpense);
     refreshAll();
   }
 
@@ -5845,6 +6142,7 @@
   }
 
   async function submitCustomerReturn() {
+    const _snap_submitCustomerReturn = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const itemId = document.getElementById('ret-cust-item').value;
     const qty = parseInt(document.getElementById('ret-cust-qty').value) || 0;
@@ -5910,12 +6208,13 @@
       method,
       allocations: allocs
     });
-    saveDB();
+    saveDB(_snap_submitCustomerReturn);
     refreshAll();
     alert('تم تسجيل مرتجع العميل وتحديث المخزون والحسابات.');
   }
 
   async function submitSupplierReturn() {
+    const _snap_submitSupplierReturn = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const supId = document.getElementById('ret-sup-id').value;
     const itemId = document.getElementById('ret-sup-item').value;
@@ -5947,7 +6246,7 @@
       value: sim.totalCost,
       allocations: sim.allocations
     });
-    saveDB();
+    saveDB(_snap_submitSupplierReturn);
     refreshAll();
     alert('تم تسجيل المرتجع للمورد وخصم الكمية من المخزون وحساب المورد.');
   }
@@ -6029,6 +6328,7 @@
   }
 
   async function saveEditedCustomerReturn(retId) {
+    const _snap_saveEditedCustomerReturn = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const r = db.returns.find(x => x.id === retId);
     if (!r) return;
@@ -6102,13 +6402,14 @@
     r.value = newVal;
     r.allocations = newAllocs;
 
-    saveDB();
+    saveDB(_snap_saveEditedCustomerReturn);
     closeModal();
     refreshAll();
     alert('تم تحديث مرتجع العميل بنجاح.');
   }
 
   async function saveEditedSupplierReturn(retId) {
+    const _snap_saveEditedSupplierReturn = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const r = db.returns.find(x => x.id === retId);
     if (!r) return;
@@ -6160,13 +6461,14 @@
     r.value = simNew.totalCost;
     r.allocations = simNew.allocations;
 
-    saveDB();
+    saveDB(_snap_saveEditedSupplierReturn);
     closeModal();
     refreshAll();
     alert('تم تحديث مرتجع المورد بنجاح.');
   }
 
   async function deleteReturnEntry(retId) {
+    const _snap_deleteReturnEntry = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     ensureReturnIds();
     const idx = db.returns.findIndex(x => x.id === retId);
@@ -6200,7 +6502,7 @@
     }
 
     db.returns.splice(idx, 1);
-    saveDB();
+    saveDB(_snap_deleteReturnEntry);
     refreshAll();
     alert('تم حذف المرتجع وعكس أثره بنجاح.');
   }
@@ -6917,6 +7219,7 @@
   }
 
   async function applyStocktake() {
+    const _snap_applyStocktake = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const stockMap = buildStockMap();
     const candidates = [];
@@ -6963,7 +7266,7 @@
     }
 
     stocktakeDraftMap = Object.create(null);
-    saveDB();
+    saveDB(_snap_applyStocktake);
     refreshAll();
     alert(`تم اعتماد الجرد الفعلي وتسوية ${candidates.length} صنف بنجاح.`);
   }
@@ -7409,6 +7712,7 @@
 
   // SHORTAGES & WANTED ITEMS (NEW UNREGISTERED ITEMS REMINDER)
   async function addWantedItem() {
+    const _snap_addWantedItem = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const name = document.getElementById('req-name').value.trim();
     const brand = document.getElementById('req-brand').value.trim();
@@ -7431,7 +7735,7 @@
     document.getElementById('req-brand').value = '';
     document.getElementById('req-qty').value = 1;
     document.getElementById('req-note').value = '';
-    saveDB();
+    saveDB(_snap_addWantedItem);
     refreshAll();
   }
 
@@ -7452,9 +7756,10 @@
   }
 
   function deleteWantedItem(reqId) {
+    const _snap_deleteWantedItem = captureSessionSnapshot();
     if (!confirm('حذف هذا الصنف من قائمة التذكير؟')) return;
     db.wantedItems = (db.wantedItems || []).filter(w => w.id !== reqId);
-    saveDB();
+    saveDB(_snap_deleteWantedItem);
     refreshAll();
   }
 
@@ -7670,6 +7975,7 @@
   }
 
   async function addLoan() {
+    const _snap_addLoan = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     ensureLoansArray();
     const dir = document.getElementById('loan-direction')?.value || 'borrow';
@@ -7732,7 +8038,7 @@
     document.getElementById('loan-amount').value = '';
     document.getElementById('loan-note').value = '';
 
-    saveDB();
+    saveDB(_snap_addLoan);
     refreshAll();
   }
 
@@ -7773,6 +8079,7 @@
   }
 
   async function confirmRepayLoan(loanId) {
+    const _snap_confirmRepayLoan = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     ensureLoansArray();
     const ln = db.loans.find(x => x.id === loanId);
@@ -7807,7 +8114,7 @@
         inAmt: payAmt,
         outAmt: 0
       });
-      saveDB();
+      saveDB(_snap_confirmRepayLoan);
       closeModal();
       refreshAll();
       alert(`تم استرداد مبلغ ${fmt(payAmt)} ج وإضافته إلى ${methodLabel(method)}.`);
@@ -7820,7 +8127,7 @@
         inAmt: 0,
         outAmt: payAmt
       });
-      saveDB();
+      saveDB(_snap_confirmRepayLoan);
       closeModal();
       refreshAll();
       alert(`تم سداد مبلغ ${fmt(payAmt)} ج وخصمه من ${methodLabel(method)}.`);
@@ -7828,6 +8135,7 @@
   }
 
   function deleteLoanEntry(loanId) {
+    const _snap_deleteLoanEntry = captureSessionSnapshot();
     ensureLoansArray();
     const idx = db.loans.findIndex(x => x.id === loanId);
     if (idx === -1) return;
@@ -7864,7 +8172,7 @@
     }
 
     db.loans.splice(idx, 1);
-    saveDB();
+    saveDB(_snap_deleteLoanEntry);
     refreshAll();
   }
 
@@ -8095,7 +8403,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v67.html';
+    return 'maarad-el-batal-v69.html';
   }
 
   function downloadWin7Shortcut() {
