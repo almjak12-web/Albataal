@@ -1105,7 +1105,7 @@
         </div>
 
         <div class="card">
-          <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg></span> مرتجع لمورد (خصم من المخزون)</h3>
+          <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg></span> مرتجع لمورد (اختيار الدفعة وتكلفتها بدون متوسط)</h3>
           <div class="form-row">
             <div class="form-group">
               <label>المورد</label>
@@ -1123,9 +1123,18 @@
                 <div id="ret-sup-item-menu" class="combo-menu"></div>
               </div>
             </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group" style="flex:2;">
+              <label>الدفعة وسعر تكلفتها (بدون متوسط)</label>
+              <select id="ret-sup-batch" onchange="onSupplierReturnBatchChange()">
+                <option value="">اختر الصنف أولاً</option>
+              </select>
+            </div>
             <div class="form-group"><label>الكمية المرتجعة</label><input type="number" id="ret-sup-qty" min="1" value="1" /></div>
             <button class="btn btn-danger" onclick="submitSupplierReturn()">تسجيل مرتجع مورد</button>
           </div>
+          <div id="ret-sup-batch-info" style="font-size:12px; color:var(--muted); margin-top:4px;"></div>
         </div>
       </div>
 
@@ -6213,26 +6222,97 @@
     alert('تم تسجيل مرتجع العميل وتحديث المخزون والحسابات.');
   }
 
+  function populateSupplierReturnBatches(itemId, preferredBatchId = '') {
+    const sel = document.getElementById('ret-sup-batch');
+    const infoEl = document.getElementById('ret-sup-batch-info');
+    if (!sel) return;
+
+    if (!itemId) {
+      sel.innerHTML = `<option value="">اختر الصنف أولاً</option>`;
+      if (infoEl) infoEl.textContent = '';
+      return;
+    }
+
+    const availBatches = db.batches
+      .filter(b => b.itemId === itemId && (Number(b.remQty) || 0) > 0)
+      .sort((a, b) => a.id.localeCompare(b.id));
+
+    if (!availBatches.length) {
+      sel.innerHTML = `<option value="">لا توجد كمية متاحة في الدفعات</option>`;
+      if (infoEl) infoEl.textContent = 'الرصيد المتاح في دفعات هذا الصنف هو 0.';
+      return;
+    }
+
+    sel.innerHTML = availBatches.map(b => {
+      const uCost = Number(b.unitCost) || 0;
+      return `<option value="${b.id}">${b.id} — متبقي: ${b.remQty} — تكلفة القطعة: ${fmt(uCost)} ج (${b.date || '-'})</option>`;
+    }).join('');
+
+    if (preferredBatchId && availBatches.some(b => b.id === preferredBatchId)) {
+      sel.value = preferredBatchId;
+    } else {
+      sel.value = availBatches[0].id;
+    }
+    onSupplierReturnBatchChange();
+  }
+
+  function onSupplierReturnItemSelected(itemId) {
+    populateSupplierReturnBatches(itemId);
+  }
+
+  function onSupplierReturnBatchChange() {
+    const batchId = document.getElementById('ret-sup-batch')?.value || '';
+    const infoEl = document.getElementById('ret-sup-batch-info');
+    if (!infoEl) return;
+    if (!batchId) {
+      infoEl.textContent = '';
+      return;
+    }
+    const b = db.batches.find(x => x.id === batchId);
+    if (!b) {
+      infoEl.textContent = '';
+      return;
+    }
+    infoEl.innerHTML = `الدفعة المختارة: <strong>${b.id}</strong> | المتاح في هذه الدفعة: <strong>${b.remQty}</strong> | سعر تكلفة القطعة: <strong>${fmt(b.unitCost)} ج</strong> (لا يمكن إرجاع أكثر من المتاح في الدفعة).`;
+  }
+
   async function submitSupplierReturn() {
     const _snap_submitSupplierReturn = captureSessionSnapshot();
     if (!(await ensureLocalBackupReadyForAction())) return;
     const supId = document.getElementById('ret-sup-id').value;
     const itemId = document.getElementById('ret-sup-item').value;
+    const batchId = document.getElementById('ret-sup-batch')?.value || '';
     const qty = parseInt(document.getElementById('ret-sup-qty').value) || 0;
-    if (!supId || !itemId || qty < 1) return;
+    if (!supId || !itemId) {
+      alert('يرجى اختيار المورد والصنف أولاً.');
+      return;
+    }
+    if (qty < 1) {
+      alert('يرجى إدخال كمية مرتجعة صحيحة أكبر من صفر.');
+      return;
+    }
 
-    const avail = getItemStock(itemId);
-    if (qty > avail) { alert('الكمية المتاحة بالمخزن أقل من كمية المرتجع!'); return; }
+    const batch = db.batches.find(b => b.id === batchId && b.itemId === itemId);
+    if (!batch) {
+      alert('يرجى اختيار دفعة متاحة للصنف أولاً.');
+      return;
+    }
 
-    const sim = simulateFIFO(itemId, qty);
-    sim.allocations.forEach(a => {
-      const b = db.batches.find(x => x.id === a.batchId);
-      b.remQty -= a.qty;
-    });
+    const batchAvail = Number(batch.remQty) || 0;
+    if (qty > batchAvail) {
+      alert(`لا يمكن إرجاع (${qty}) لأن المتاح في الدفعة المختارة (${batch.id}) هو (${batchAvail}) فقط.`);
+      return;
+    }
+
+    const unitCost = Number(batch.unitCost) || 0;
+    const retVal = qty * unitCost;
+    const alloc = [{ batchId: batch.id, qty, unitCost }];
+
+    batch.remQty = batchAvail - qty;
 
     const sup = db.suppliers.find(s => s.id === supId);
     const item = db.items.find(i => i.id === itemId);
-    sup.totalPurchased -= sim.totalCost;
+    sup.totalPurchased = (Number(sup.totalPurchased) || 0) - retVal;
 
     db.returns.unshift({
       id: nextReturnId(),
@@ -6241,14 +6321,16 @@
       supplierId: supId,
       party: sup.name,
       itemId: item.id,
-      itemName: item.name,
+      itemName: `${item.name} [دفعة ${batch.id} — ${fmt(unitCost)} ج]`,
+      batchId: batch.id,
+      unitCost,
       qty,
-      value: sim.totalCost,
-      allocations: sim.allocations
+      value: retVal,
+      allocations: alloc
     });
     saveDB(_snap_submitSupplierReturn);
     refreshAll();
-    alert('تم تسجيل المرتجع للمورد وخصم الكمية من المخزون وحساب المورد.');
+    alert(`تم تسجيل المرتجع للمورد من الدفعة (${batch.id}) بسعر (${fmt(unitCost)} ج) وخصم (${fmt(retVal)} ج) من حساب المورد.`);
   }
 
   function openEditReturnModal(retId) {
@@ -7674,7 +7756,8 @@
       hiddenId: 'ret-sup-item',
       menuId: 'ret-sup-item-menu',
       getItems: getItemSearchCandidates,
-      autoSelectExact: true
+      autoSelectExact: true,
+      onChange: (val) => onSupplierReturnItemSelected(val)
     });
 
     setupComboPicker({
@@ -7702,6 +7785,9 @@
     Object.values(comboConfigs).forEach(cfg => syncComboTextFromHidden(cfg));
     const currentBatchItemId = document.getElementById('batch-add-item')?.value || '';
     if (currentBatchItemId) onBatchAddItemSelected(currentBatchItemId);
+    const currentSupRetItemId = document.getElementById('ret-sup-item')?.value || '';
+    const currentSupRetBatchId = document.getElementById('ret-sup-batch')?.value || '';
+    if (currentSupRetItemId) populateSupplierReturnBatches(currentSupRetItemId, currentSupRetBatchId);
     const currentRetItemId = document.getElementById('ret-cust-item')?.value || '';
     if (currentRetItemId) onCustomerReturnItemSelected(currentRetItemId);
     updateActiveSupplierBanner();
@@ -8403,7 +8489,7 @@
     if (window.location && window.location.protocol && window.location.protocol.startsWith('http')) {
       return window.location.href;
     }
-    return 'maarad-el-batal-v69.html';
+    return 'maarad-el-batal-v70.html';
   }
 
   function downloadWin7Shortcut() {
